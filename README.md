@@ -4,7 +4,7 @@
 A single-page web application: a pure calculation engine plus a live interface that redraws
 the geometry as any input changes.
 
-🔗 **Live demo:** https://OGUZ-KULLANICI-ADI.github.io/transformer-design-studio/
+🔗 **Live demo:** https://oguzkaandogru.github.io/transformer-design-studio/
 
 ![The application with an example design loaded](screenshots/screenshot-app.png)
 
@@ -141,7 +141,7 @@ MIT — see [LICENSE](LICENSE).
 Tek sayfalık bir web uygulaması: saf bir hesap motoru ve her girdi değişiminde geometriyi
 yeniden çizen canlı bir arayüz.
 
-🔗 **Canlı demo:** https://OGUZ-KULLANICI-ADI.github.io/transformer-design-studio/
+🔗 **Canlı demo:** https://oguzkaandogru.github.io/transformer-design-studio/
 
 ![Boş başlangıç ekranı](screenshots/screenshot-start.png)
 
