@@ -3,4 +3,17 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
-body { margin: 0; }
+body {
+  margin: 0;
+  font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+/* Sayı alanlarındaki artır/azalt okları kalabalık görünüm yaratıyor; klavye okları çalışmaya devam eder */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+/* Yatay kayan sekme şeritlerinde kaydırma çubuğunu gizle (dokunma/tekerlekle kaymaya devam eder) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

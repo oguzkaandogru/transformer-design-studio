@@ -3,6 +3,27 @@
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) düzenini, sürüm
 numaraları [Semantic Versioning](https://semver.org/lang/tr/) kuralını izler.
 
+## [2.1.0] — yayımlanmadı
+
+### Arayüz yenilemesi (hesap sonuçları değişmez)
+- **Yeni düzen:** solda dikey bölüm listesi, ortada girdi paneli, sağda sonuçlar. Orta
+  genişlikte bölümler yatay şerit olur; telefonda "Girdiler / Sonuçlar" arasında geçilir.
+- **Hep görünen garanti şeridi:** durum, P0, Pk, Uk, IEC toplam kayıp sınırı, maliyet ve
+  ağırlık; her değer garantiye göre renklendirilir. Durum kutusu ihlallere götürür.
+- **Sonuçlar sekmelere ayrıldı:** Özet, Çizimler, Elektriksel, Nüve ve sargılar, Isıl ve tank,
+  Maliyet, Bara (bara hesabı açıksa).
+- **Hatalara ve elle değerlere bağlantı:** bölüm listesinde hatalı alan sayısı görünür;
+  hata listesinden veya "Etkin elle değerler" kartından ilgili alana tek tıkla gidilir.
+- **Ön tasarım** kendi bölümüne, **Optimizasyon** sonuç sekmelerine taşındı.
+- **Optimizasyon tablosu:** sütuna göre sıralama, en üstte mevcut tasarım ve her aday için
+  maliyet farkı, satırdan "Tasarıma yükle".
+- **Görsel dil:** nötr gri/beyaz yüzeyler, tek mavi vurgu rengi, daha büyük ve okunaklı yazı,
+  büyük harfli başlıklar yerine normal yazım. Renkler ve yazı tipleri tek dosyada
+  (`src/ui/theme.js`).
+- Binlik ayırıcı ince boşluk (32 804), çünkü uygulamada ondalık ayırıcı nokta.
+- Kimlik kartındaki Uk toleransı artık IEC kuralıyla daraltılmış değeri gösteriyor.
+- Arayüz dosyası bölündü: `src/ui/` (tema, kontroller, görünümler, sonuçlar, şerit, optimizasyon).
+
 ## [2.0.0] — 2026-12-16
 
 ### Model değişiklikleri (sonuçları değiştirir)

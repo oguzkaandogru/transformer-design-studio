@@ -112,8 +112,16 @@ src/
 │   ├── project.js          project file save / open
 │   ├── cost.js, defaults.js
 │   └── index.js            public interface of the engine
+├── ui/                     interface pieces
+│   ├── theme.js            colours and fonts in one place
+│   ├── controls.jsx        input rows, cards, table rows
+│   ├── views.jsx           drawings, design ID card, radial table, charts
+│   ├── Results.jsx         result tabs (summary, drawings, electrical, …)
+│   ├── KpiStrip.jsx        always-visible guarantee summary
+│   ├── Optimize.jsx        optimisation table and comparison
+│   └── fieldPanels.js      which input belongs to which section
 ├── components/             error boundary, printable report
-└── TrafoTasarimStudyosu.jsx   input panels, tables and scaled SVG drawings
+└── TrafoTasarimStudyosu.jsx   app shell and input sections
 tests/                      Vitest: golden regression, optimizer, validation, project file
 ```
 
