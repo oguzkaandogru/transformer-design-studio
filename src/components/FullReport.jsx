@@ -1,4 +1,5 @@
 import "./print.css";
+import { ecodesignCheck, tocEnabled, lossCost } from "../engine/index.js";
 
 const INK = "#16283C";
 const LINE = "#D4DCE3";
@@ -166,6 +167,28 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
     });
   }
 
+  /* ---- AB Ecodesign (548/2014) ---- */
+  const eco = ecodesignCheck(safeInp, manual);
+  const tierTxt = eco.tier === "tier1" ? "Tier 1" : "Tier 2";
+  if (eco.scope === "medium" && eco.design) {
+    guaranteeRows.push({
+      label: `Ecodesign ${tierTxt} — P0 üst sınırı (W)`,
+      guar: `≤ ${fmt(eco.P0Max, 0)}`, calc: fmt(manual.P0, 0), tol: "AB 548/2014",
+      dev: fmtSapma(sapmaPct(manual.P0, eco.P0Max)), ok: eco.design.okP0, badText: "Sınırı Aşıyor",
+    });
+    guaranteeRows.push({
+      label: `Ecodesign ${tierTxt} — Pk üst sınırı (W)`,
+      guar: `≤ ${fmt(eco.PkMax, 0)}`, calc: fmt(manual.Pk, 0), tol: "AB 548/2014",
+      dev: fmtSapma(sapmaPct(manual.Pk, eco.PkMax)), ok: eco.design.okPk, badText: "Sınırı Aşıyor",
+    });
+  } else if (eco.scope === "large" && eco.design) {
+    guaranteeRows.push({
+      label: `Ecodesign ${tierTxt} — en düşük PEI (%)`,
+      guar: `≥ ${fmt(eco.PEImin, 3)}`, calc: fmt(eco.design.PEI, 3), tol: "AB 548/2014",
+      dev: "–", ok: eco.design.ok, badText: "Sınırın Altında",
+    });
+  }
+
   /* ---- Ağırlık ve Maliyet hesabı ---- */
   const priceFe = safePrices && Number.isFinite(Number(safePrices.fe)) ? Number(safePrices.fe) : null;
   const priceLV =
@@ -326,7 +349,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
             <tbody>
               {guaranteeRows.map((row, idx) => {
                 const statusColor = row.ok == null ? STEEL : row.ok ? OK : BAD;
-                const statusText = row.ok == null ? "–" : row.ok ? "Uygun" : "Tolerans Dışı";
+                const statusText = row.ok == null ? "–" : row.ok ? "Uygun" : row.badText || "Tolerans Dışı";
                 return (
                   <tr
                     key={idx}
@@ -879,6 +902,26 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                   {resolvedCost != null ? `${cur}${fmt(resolvedCost, 2)}` : "–"}
                 </td>
               </tr>
+              {safePrices && tocEnabled(safePrices) && resolvedCost != null && (
+                <>
+                  <tr className="border-t" style={{ borderColor: "#E8EEF2" }}>
+                    <td className="py-[3px] pr-2" style={{ color: STEEL }} colSpan={3}>
+                      Kayıp bedeli: A·P0 + B·Pk (A = {fmt(safePrices.capA, 2)}, B = {fmt(safePrices.capB, 2)} {cur}/W)
+                    </td>
+                    <td className="py-[3px] pl-2 text-right" style={{ fontFamily: MONO }}>
+                      {`${cur}${fmt(lossCost(manual, safePrices), 2)}`}
+                    </td>
+                  </tr>
+                  <tr className="border-t-2 font-bold" style={{ borderColor: INK }}>
+                    <td className="py-1 pr-2" style={{ color: INK }} colSpan={3}>
+                      TOPLAM SAHİP OLMA MALİYETİ (TOC)
+                    </td>
+                    <td className="py-1 pl-2 text-right" style={{ fontFamily: MONO, color: INK }}>
+                      {`${cur}${fmt(resolvedCost + lossCost(manual, safePrices), 2)}`}
+                    </td>
+                  </tr>
+                </>
+              )}
             </tbody>
           </table>
         </SectionBlock>

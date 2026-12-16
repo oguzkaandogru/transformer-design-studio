@@ -1,12 +1,13 @@
 /* Maliyet optimizasyonu görünümü: tarama düğmesi, ilerleme, sıralanabilir sonuç
  * tablosu ve mevcut tasarımla karşılaştırma. Taramanın kendisi motorda
  * (runGridSearch, Web Worker) yapılır; burada yalnızca gösterim var. */
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { INK, STEEL, MUTED, LINE, LINE_SOFT, ACCENT, ACCENT_BG, OK, BAD, WARN, WARN_BG, WARN_LINE, MONO } from "./theme.js";
 import { Card, int } from "./controls.jsx";
 
 const massOf = (r) => r.Gfe + r.Gcu + r.Gtank + r.Goil + (r.Grad || 0);
 
+const TOC_COL = { k: "toc", t: "TOC", get: (it) => it.toc, f: (v, cur) => `${cur}${int(v)}` };
 const COLS = [
   { k: "cost", t: "Maliyet", get: (it) => it.cost, f: (v, cur) => `${cur}${int(v)}` },
   { k: "d", t: "d (mm)", get: (it) => it.d, f: (v) => v },
@@ -18,15 +19,30 @@ const COLS = [
   { k: "m", t: "Ağırlık (kg)", get: (it) => massOf(it.res), f: (v) => int(v) },
 ];
 
-export default function Optimize({ ready, errorCount, running, prog, optOut, optStale, cur, onRun, onCancel, onLoad, current, currentT2, currentCost }) {
-  const [sort, setSort] = useState({ k: "cost", dir: 1 });
+function EcoCell({ ok }) {
+  return (
+    <td className="text-center px-2 py-1.5 font-sans" title={ok === true ? "Ecodesign uygun" : ok === false ? "Ecodesign sınırını aşıyor" : "Kontrol edilmedi"}
+        style={{ color: ok === true ? OK : ok === false ? BAD : MUTED }}>
+      {ok === true ? "✓" : ok === false ? "✗" : "–"}
+    </td>
+  );
+}
+
+export default function Optimize({ ready, errorCount, running, prog, optOut, optStale, cur, onRun, onCancel, onLoad, current, currentT2, currentCost, currentToc, currentEco, tocOn }) {
+  const by = optOut && optOut.by === "toc" ? "toc" : "cost";
+  const showToc = by === "toc" || tocOn;
+  const cols = useMemo(() => (showToc ? [COLS[0], TOC_COL, ...COLS.slice(1)] : COLS), [showToc]);
+  const [sort, setSort] = useState({ k: by, dir: 1 });
+  // Yeni tarama gelince tablo taramanın ölçütüne göre sıralanır
+  useEffect(() => { setSort({ k: by, dir: 1 }); }, [optOut, by]);
   const rows = useMemo(() => {
     if (!optOut || !optOut.top) return [];
-    const col = COLS.find((c) => c.k === sort.k) || COLS[0];
+    const col = cols.find((c) => c.k === sort.k && (c.k !== "toc" || optOut.top.every((it) => it.toc != null))) || cols[0];
     return optOut.top.map((it, i) => ({ it, rank: i + 1 }))
       .sort((a, b) => (col.get(a.it) - col.get(b.it)) * sort.dir);
-  }, [optOut, sort]);
-  const currentRow = current ? { cost: currentCost ?? NaN, d: current.dCore, T2: currentT2, res: current } : null;
+  }, [optOut, sort, cols]);
+  const currentRow = current ? { cost: currentCost ?? NaN, toc: currentToc ?? NaN, d: current.dCore, T2: currentT2, res: current } : null;
+  const ref = by === "toc" ? currentToc : currentCost;
   const toggleSort = (k) => setSort((s) => (s.k === k ? { k, dir: -s.dir } : { k, dir: 1 }));
 
   return (
@@ -34,8 +50,9 @@ export default function Optimize({ ready, errorCount, running, prog, optOut, opt
       <Card title="Maliyet optimizasyonu">
         <p className="text-[13px] mb-3" style={{ color: STEEL }}>
           Nüve çapı (d) ve AG sarım sayısı (T2) taranır; tüm garanti ve kısıtları sağlayan adaylar
-          Fiyatlar bölümündeki birim fiyatlara göre en ucuzdan sıralanır. Kesit şekli ve iletken
-          malzemesi mevcut girdilerden alınır.
+          Fiyatlar bölümündeki ölçüte göre (malzeme maliyeti veya TOC) en düşükten sıralanır. Kesit
+          şekli ve iletken malzemesi mevcut girdilerden alınır. "Eco" sütunu AB Ecodesign sonucunu
+          gösterir; adaylar buna göre elenmez.
         </p>
         {!ready && (
           <p className="text-[13px] mb-2" style={{ color: BAD }}>
@@ -59,7 +76,7 @@ export default function Optimize({ ready, errorCount, running, prog, optOut, opt
           )}
           {optOut && !running && (
             <span className="text-[13px]" style={{ color: STEEL }}>
-              {optOut.tried ?? optOut.total} aday denendi, {optOut.totalFound} uygun
+              {optOut.tried ?? optOut.total} aday denendi, {optOut.totalFound} uygun · ölçüt: {by === "toc" ? "TOC" : "malzeme maliyeti"}
               {optOut.time != null && ` · ${(optOut.time / 1000).toFixed(1)} s`}
             </span>
           )}
@@ -79,7 +96,7 @@ export default function Optimize({ ready, errorCount, running, prog, optOut, opt
               <thead>
                 <tr style={{ color: STEEL }}>
                   <th className="text-left font-medium px-4 py-2">#</th>
-                  {COLS.map((c) => (
+                  {cols.map((c) => (
                     <th key={c.k} className="text-right font-medium px-2 py-2 whitespace-nowrap">
                       <button type="button" onClick={() => toggleSort(c.k)} className="hover:underline"
                               aria-sort={sort.k === c.k ? (sort.dir > 0 ? "ascending" : "descending") : "none"}
@@ -88,7 +105,8 @@ export default function Optimize({ ready, errorCount, running, prog, optOut, opt
                       </button>
                     </th>
                   ))}
-                  <th className="text-right font-medium px-2 py-2">Fark</th>
+                  <th className="text-center font-medium px-2 py-2" title="AB Ecodesign (548/2014)">Eco</th>
+                  <th className="text-right font-medium px-2 py-2" title={by === "toc" ? "TOC farkı" : "Maliyet farkı"}>Fark</th>
                   <th className="px-4 py-2" />
                 </tr>
               </thead>
@@ -96,20 +114,23 @@ export default function Optimize({ ready, errorCount, running, prog, optOut, opt
                 {currentRow && (
                   <tr style={{ background: ACCENT_BG, borderTop: `1px solid ${LINE_SOFT}` }}>
                     <td className="px-4 py-1.5 font-sans text-xs" style={{ color: ACCENT }}>Mevcut</td>
-                    {COLS.map((c) => {
+                    {cols.map((c) => {
                       const v = c.get(currentRow);
                       return <td key={c.k} className="text-right px-2 py-1.5" style={{ color: INK }}>{Number.isFinite(v) ? c.f(v, cur) : "–"}</td>;
                     })}
+                    <EcoCell ok={currentEco} />
                     <td className="text-right px-2 py-1.5" style={{ color: MUTED }}>–</td>
                     <td className="px-4 py-1.5" />
                   </tr>
                 )}
                 {rows.map(({ it, rank }) => {
-                  const diff = currentCost != null ? it.cost - currentCost : null;
+                  const v = by === "toc" ? it.toc : it.cost;
+                  const diff = ref != null && v != null ? v - ref : null;
                   return (
                     <tr key={`${it.d}-${it.T2}`} className="hover:bg-gray-50" style={{ borderTop: `1px solid ${LINE_SOFT}` }}>
                       <td className="px-4 py-1.5 font-sans" style={{ color: MUTED }}>{rank}</td>
-                      {COLS.map((c) => <td key={c.k} className="text-right px-2 py-1.5" style={{ color: INK }}>{c.f(c.get(it), cur)}</td>)}
+                      {cols.map((c) => { const x = c.get(it); return <td key={c.k} className="text-right px-2 py-1.5" style={{ color: INK }}>{Number.isFinite(x) ? c.f(x, cur) : "–"}</td>; })}
+                      <EcoCell ok={it.eco} />
                       <td className="text-right px-2 py-1.5" style={{ color: diff == null ? MUTED : diff < 0 ? OK : diff > 0 ? BAD : MUTED }}>
                         {diff == null ? "–" : `${diff > 0 ? "+" : diff < 0 ? "−" : ""}${cur}${int(Math.abs(diff))}`}
                       </td>

@@ -108,6 +108,9 @@ export function validateInputs(inp) {
   }
   if (inp.exp === "gaz") req("tFill", "Dolum sıcaklığı", { min: -50, strict: false });
 
+  // Ecodesign: Um elle girilirse (0 = otomatik) negatif olamaz
+  if (inp.ecoTier !== "off") for (const [k, l] of [["ecoUmHV", "YG Um"], ["ecoUmLV", "AG Um"]]) req(k, l, { min: 0, strict: false });
+
   // Bara
   if (inp.baraEnabled) {
     req("baraB", "Bara eni"); req("baraT", "Bara kalınlığı");

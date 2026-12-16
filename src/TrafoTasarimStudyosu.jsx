@@ -4,7 +4,9 @@ import {
   suggestPreDesign, PRICE_DEFAULTS, BLANK,
   validateInputs, validatePreDesign, runGridSearch, CURRENCIES,
   serializeProject, parseProject, projectFileName, MAX_PROJECT_BYTES,
+  ecodesignCheck, totalOwnershipCost, tocEnabled,
 } from "./engine/index.js";
+import { TocCalculator } from "./ui/Economics.jsx";
 import FullReport from "./components/FullReport.jsx";
 import { INK, STEEL, MUTED, PAPER, CARD, LINE, ACCENT, ACCENT_BG, BAD, BAD_BG, MONO } from "./ui/theme.js";
 import { fmt, Num, Txt, Sel, Chk, SubHeader } from "./ui/controls.jsx";
@@ -304,6 +306,10 @@ export default function TrafoTasarimStudyosu() {
   useEffect(() => { setEngineError(ready && !manual ? "Hesap motoru bu girdilerle sonuç üretemedi." : null); }, [ready, manual]);
 
   const manualCost = manual ? materialCost(manual, prices) : null;
+  // AB Ecodesign: girdilerden sınır, hesap sonucundan tasarım değerlendirmesi
+  const eco = useMemo(() => (ready ? ecodesignCheck(inp, manual) : null), [inp, manual, ready]);
+  const tocOn = tocEnabled(prices);
+  const manualToc = manual && tocOn ? totalOwnershipCost(manual, prices) : null;
 
   /* ---- Optimizasyon Modülü (Grid Search) ----
      Tarama bir Web Worker'da çalışır, arayüz donmaz. Worker desteklenmiyorsa
@@ -440,6 +446,24 @@ export default function TrafoTasarimStudyosu() {
                       <p className="text-[11px] mt-0.5" style={{ color: STEEL }}>
                         IEC kuralı nedeniyle Uk toleransı ±%{(manual.ZtolUsed * 100).toFixed(1)} olarak uygulanıyor.
                       </p>
+                    )}
+
+                    <SubHeader>AB Ecodesign (548/2014)</SubHeader>
+                    <Sel label="Kayıp sınırı kademesi" {...bind("ecoTier")}
+                         options={[{ v: "tier2", t: "Tier 2 (2021'den beri)" }, { v: "tier1", t: "Tier 1 (2015)" }, { v: "off", t: "Kontrol etme" }]}
+                         note="Yağlı trafolar için AB kayıp sınırları. Sonuç Özet sekmesinde ve garanti şeridinde gösterilir; ihlal listesine girmez." />
+                    {inp.ecoTier !== "off" && (
+                      <>
+                        <Num label="YG Um (0 = otomatik)" unit="kV" {...bind("ecoUmHV")} step={0.1}
+                             note="Donanım için en yüksek gerilim. 0 bırakılırsa anma geriliminden standart değere (3.6 / 7.2 / 12 / 17.5 / 24 / 36 kV …) yuvarlanır." />
+                        <Num label="AG Um (0 = otomatik)" unit="kV" {...bind("ecoUmLV")} step={0.1} />
+                        {eco && Number.isFinite(eco.UmHV) && (
+                          <p className="text-[11px] mt-0.5" style={{ color: STEEL }}>
+                            Kullanılan Um: YG {eco.UmHV} kV, AG {eco.UmLV} kV ·{" "}
+                            {eco.scope === "medium" ? "orta güç, kayıp üst sınırları" : eco.scope === "large" ? "büyük güç, en düşük PEI" : "kapsam dışı"}
+                          </p>
+                        )}
+                      </>
                     )}
 
                     <SubHeader>Tip Seçimleri</SubHeader>
@@ -795,6 +819,21 @@ export default function TrafoTasarimStudyosu() {
                     <Num label="Trafo yağı" unit={`${cur}/kg`} value={prices.oil} onChange={setP("oil")} step={0.05} />
                     <Num label="Tank çeliği" unit={`${cur}/kg`} value={prices.steel} onChange={setP("steel")} step={0.1} />
                     <Num label="Radyatör/kanat" unit={`${cur}/kg`} value={prices.rad} onChange={setP("rad")} step={0.1} />
+
+                    <SubHeader>Toplam Sahip Olma Maliyeti (TOC)</SubHeader>
+                    <p className="text-[12px] mb-1" style={{ color: STEEL }}>
+                      TOC = malzeme maliyeti + A·P0 + B·Pk. A ve B, kayıpların ömür boyu bedelidir (ihale şartnamelerinde verilir).
+                      İkisi de 0 ise TOC hesaplanmaz.
+                    </p>
+                    <Num label="A — boşta kayıp bedeli" unit={`${cur}/W`} value={prices.capA} onChange={setP("capA")} step={0.1} />
+                    <Num label="B — yük kaybı bedeli" unit={`${cur}/W`} value={prices.capB} onChange={setP("capB")} step={0.1} />
+                    <TocCalculator cur={cur} onApply={(A, B) => setPrices((s) => ({ ...s, capA: A, capB: B }))} />
+                    <Sel label="Optimizasyon ölçütü" value={prices.optBy || "cost"} onChange={setP("optBy")}
+                         options={[{ v: "cost", t: "Malzeme maliyeti" }, { v: "toc", t: "TOC (malzeme + kayıp bedeli)" }]}
+                         note="Optimizasyon adayları bu ölçüte göre en düşükten sıralanır." />
+                    {prices.optBy === "toc" && !tocOn && (
+                      <p className="text-[11px] mt-0.5" style={{ color: BAD }}>A ve B girilmedi; TOC malzeme maliyetine eşit olur.</p>
+                    )}
                   </>
                 )}
               </div>
@@ -831,7 +870,7 @@ export default function TrafoTasarimStudyosu() {
           <main className="min-w-0 px-4 lg:px-6 pb-12">
             {manual && (
               <div className={`${bp === "narrow" ? "" : "sticky z-10 "}pt-4 -mx-4 lg:-mx-6 px-4 lg:px-6 no-print`} style={{ top: stickyTop, background: PAPER }}>
-                <KpiStrip manual={manual} inp={inp} cost={manualCost} cur={cur} onStatus={() => setView("ozet")} />
+                <KpiStrip manual={manual} inp={inp} cost={manualCost} toc={manualToc} eco={eco} cur={cur} onStatus={() => setView("ozet")} />
                 <div className="mt-3">
                   <ResultTabBar manual={manual} tab={view} setTab={setView} extra={[{ id: "optimizasyon", t: "Optimizasyon" }]} />
                 </div>
@@ -849,12 +888,12 @@ export default function TrafoTasarimStudyosu() {
               </div>
             )}
             {manual && view !== "optimizasyon" && (
-              <Results manual={manual} inp={inp} prices={prices} cur={cur} manualCost={manualCost} tab={view} onJump={jumpTo} />
+              <Results manual={manual} inp={inp} prices={prices} cur={cur} manualCost={manualCost} eco={eco} tocOn={tocOn} tab={view} onJump={jumpTo} />
             )}
             {manual && view === "optimizasyon" && (
               <Optimize ready={ready} errorCount={Object.keys(errors).length} running={running} prog={prog} optOut={optOut}
                         optStale={optStale} cur={cur} onRun={runOptimize} onCancel={cancelOptimize} onLoad={loadToManual}
-                        current={manual} currentT2={inp.T2} currentCost={manualCost} />
+                        current={manual} currentT2={inp.T2} currentCost={manualCost} currentToc={manualToc} currentEco={eco && eco.design ? eco.design.ok : null} tocOn={tocOn} />
             )}
           </main>
         )}

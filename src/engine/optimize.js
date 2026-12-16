@@ -1,14 +1,16 @@
 /* Izgara araması (grid search) optimizasyonu — saf fonksiyon, arayüz kodu yok.
  * Çekirdek çapı d (±%15, 5 mm adım) ve AG sipir sayısı T2 (±%25, 1 adım)
  * taranır; garantileri ve tüm kısıtları sağlayan adaylar ham malzeme
- * maliyetine göre sıralanır. Hem ana iş parçacığında hem Web Worker'da
+ * maliyetine veya (prices.optBy === "toc") toplam sahip olma maliyetine göre
+ * sıralanır. Her adayın Ecodesign sonucu da eklenir (eleme yapılmaz). Hem ana iş parçacığında hem Web Worker'da
  * çalışabilir.
  *
  * onProgress(yüzde)  : her `progressEvery` adımda bir çağrılır (isteğe bağlı)
  * isCancelled()      : true dönerse tarama durur ve o ana kadarki sonuç döner */
 import { mround } from "./materials.js";
 import { computeDesign } from "./computeDesign.js";
-import { materialCost } from "./cost.js";
+import { materialCost, totalOwnershipCost } from "./cost.js";
+import { ecodesignCheck } from "./ecodesign.js";
 
 export function optimizeRange(inp) {
   const dStart = mround(inp.d * 0.85, 5);
@@ -49,7 +51,8 @@ export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEv
       const okZ = Math.abs(res.Z - inp.Zg) <= inp.Zg * (inp.Ztol ?? 0.10);
       const okB = res.B <= inp.Bmax && res.B >= 1.2;
       if (okP0 && okPk && okZ && okB && res.feasible) {
-        valid.push({ d, T2, res, cost: materialCost(res, prices) });
+        const eco = ecodesignCheck(testInp, res).design;
+        valid.push({ d, T2, res, cost: materialCost(res, prices), toc: totalOwnershipCost(res, prices), eco: eco ? eco.ok : null });
       } else {
         if (!okP0) fail.P0++;
         if (!okPk) fail.Pk++;
@@ -65,7 +68,8 @@ export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEv
       }
     }
   }
-  valid.sort((a, b) => a.cost - b.cost);
+  const byToc = prices.optBy === "toc";
+  valid.sort((a, b) => (byToc ? a.toc - b.toc : a.cost - b.cost));
   const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
   return {
     top: valid.slice(0, keep),
@@ -79,5 +83,6 @@ export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEv
     // Optimizasyonun hangi girdiyle yapıldığı saklanır; isterler sonradan
     // değişirse arayüz sonucu "eski" olarak işaretleyebilir.
     inp,
+    by: byToc ? "toc" : "cost",
   };
 }

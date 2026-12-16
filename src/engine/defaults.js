@@ -31,7 +31,7 @@ const DEFAULTS = {
   hG: 60, Ptank: 1100, Pbush: 100, Plead: 800, radW: 358, KV: 0.85, vRadPanel: 3.12, radKgPanel: 9.55,
   finAuto: true, finD: 240, finPitch: 45, finT: 1.5, finCover: 0.95, coverHV: 0.685, coverLV: 0.75, tSC: 2,
   sigmaMax: 800, Bmax: 1.75, tFill: 30, K1n: 18, K2n: 22, K3n: -31, P1n: 25, P2n: 10, dLwLp: 16,
-  pf: 1.0, eddyModel: "ortalama", iecTol: true,
+  pf: 1.0, eddyModel: "ortalama", iecTol: true, ecoTier: "tier2", ecoUmHV: 0, ecoUmLV: 0,
 };
 
 /* ---------------- BOŞ BAŞLANGIÇ ----------------

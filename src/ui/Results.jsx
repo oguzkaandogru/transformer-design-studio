@@ -9,6 +9,7 @@ import {
   RadialTable, CrossSectionDraw, DesignIdCard, ActiveOverrides, CoreFrontView,
   TankTopView, CoolingTankView, ExpansionView, WeightCostPie,
 } from "./views.jsx";
+import { EcodesignCard, TocCard } from "./Economics.jsx";
 
 export const RESULT_TABS = [
   { id: "ozet", t: "Özet" },
@@ -59,7 +60,7 @@ export function Violations({ manual }) {
   );
 }
 
-export default function Results({ manual, inp, prices, cur, manualCost, tab, onJump }) {
+export default function Results({ manual, inp, prices, cur, manualCost, eco, tocOn, tab, onJump }) {
   const costFe = manual.Gfe * prices.fe;
   const costLVcond = manual.Gcu2 * prices[matPriceKey(manual.lvMat)];
   const costHVcond = manual.Gcu1 * prices[matPriceKey(manual.hvMat)];
@@ -85,6 +86,7 @@ export default function Results({ manual, inp, prices, cur, manualCost, tab, onJ
               {manual.paintArea != null && <TR a="Boyanacak alan" b={`${fmt(manual.paintArea, 1)} m²`} />}
             </SectionCard>
           </div>
+          <EcodesignCard eco={eco} onJump={onJump} />
           <ActiveOverrides manual={manual} inp={inp} onJump={onJump} />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             <CrossSectionDraw manual={manual} />
@@ -263,6 +265,7 @@ export default function Results({ manual, inp, prices, cur, manualCost, tab, onJ
             <TR a="Soğutucu (Grad) × fiyat" b={`${fmt(manual.Grad, 0)} kg`} c={costRad != null ? `${cur}${costRad.toFixed(0)}` : "–"} />
             <TR a="TOPLAM MALİYET" b="" c={manualCost != null ? `${cur}${manualCost.toFixed(2)}` : "–"} tone={ACCENT} />
           </SectionCard>
+          {tocOn && <TocCard manual={manual} prices={prices} cur={cur} cost={manualCost} />}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <WeightCostPie title="Ağırlık Dağılımı" unit=" kg" items={[
               { label: "Nüve", v: manual.Gfe, color: "#5C6C7C" },

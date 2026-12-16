@@ -1,9 +1,11 @@
-/* Hep görünen garanti şeridi: durum, P0, Pk, Uk, toplam kayıp, maliyet ve ağırlık.
+/* Hep görünen garanti şeridi: durum, P0, Pk, Uk, toplam kayıp, AB Ecodesign,
+ * maliyet ve ağırlık (A/B girildiyse ağırlık yerine TOC).
  * Renkler motorun ihlal kuralıyla aynıdır (kayıplar üst toleransa, Uk iki yönlü
  * toleransa, toplam kayıp IEC sınırına göre). */
 import React from "react";
 import { INK, STEEL, MUTED, OK, OK_BG, BAD, BAD_BG } from "./theme.js";
 import { fmt, int } from "./controls.jsx";
+import { ecoSummary } from "./Economics.jsx";
 
 const dev = (v, g) => (g > 0 ? ((v - g) / g) * 100 : null);
 const sign = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(1);
@@ -22,7 +24,8 @@ function Kpi({ label, value, sub, ok, onClick, title }) {
   );
 }
 
-export default function KpiStrip({ manual, inp, cost, cur, onStatus }) {
+export default function KpiStrip({ manual, inp, cost, toc, eco, cur, onStatus }) {
+  const es = eco && eco.scope !== "off" ? ecoSummary(eco) : null;
   const P0lim = inp.P0g * (1 + (inp.P0Tol ?? 0.15));
   const Pklim = inp.Pkg * (1 + (inp.PkTol ?? 0.15));
   const zTol = manual.ZtolUsed ?? inp.Ztol ?? 0.1;
@@ -51,8 +54,15 @@ export default function KpiStrip({ manual, inp, cost, cur, onStatus }) {
         <Kpi label="Toplam kayıp" value={`${fmt(Ptot, 0)} W`} ok={Ptot <= manual.PtotLimit}
              sub={`IEC sınırı ${fmt(manual.PtotLimit, 0)}`} />
       )}
+      {es && (
+        <Kpi label="AB Ecodesign" value={es.label} ok={es.ok ?? undefined} sub={es.sub} onClick={onStatus}
+             title="AB 548/2014 kayıp sınırları — ayrıntı Özet sekmesinde" />
+      )}
       <Kpi label="Malzeme maliyeti" value={cost != null ? `${cur}${int(cost)}` : "–"}
-           sub={`toplam ${int(mass)} kg`} title={`Aktif kısım ${int(manual.Gfe + manual.Gcu)} kg`} />
+           sub={toc != null ? `TOC ${cur}${int(toc)}` : `toplam ${int(mass)} kg`}
+           title={toc != null
+             ? `TOC = malzeme + A·P0 + B·Pk (kayıp bedeli ${cur}${int(toc - (cost ?? 0))}) · toplam ${int(mass)} kg`
+             : `Aktif kısım ${int(manual.Gfe + manual.Gcu)} kg`} />
     </div>
   );
 }

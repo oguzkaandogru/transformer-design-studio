@@ -9,7 +9,8 @@
  * değerle tamamlanır; böylece eski sürümde kaydedilmiş bir dosya, yeni
  * sürümde eklenen alanlarla da açılabilir. */
 import { BLANK, DEFAULTS, BLANK_KEYS } from "./defaults.js";
-import { PRICE_DEFAULTS, CURRENCIES } from "./cost.js";
+import { PRICE_DEFAULTS, CURRENCIES, OPT_BY } from "./cost.js";
+import { ECO_TIERS } from "./ecodesign.js";
 import { CORE_MATS, OILS } from "./materials.js";
 
 export const PROJECT_APP = "transformer-design-studio";
@@ -30,7 +31,7 @@ const ENUMS = {
   lvMat: ["Al", "Cu"], hvMat: ["Al", "Cu"], baraMat: ["Cu", "Al"], ovalYerlesim: ["genis", "dar"],
   coreShape: ["round", "oval"], coreSym: ["sim", "asim"], stepLapJoint: ["steplap", "normal"],
   finSizeMode: ["oran", "olcu"], tapMode: ["step", "list"], eddyModel: ["ortalama", "tam", "kitap"],
-  baraWinding: ["lv", "hv"], baraK2Mode: ["nonvent", "onan", "onaf"],
+  baraWinding: ["lv", "hv"], baraK2Mode: ["nonvent", "onan", "onaf"], ecoTier: ECO_TIERS,
 };
 const BLANKABLE = new Set(BLANK_KEYS);
 
@@ -45,6 +46,7 @@ function acceptInput(k, v) {
 }
 function acceptPrice(k, v) {
   if (k === "cur") return typeof v === "string" && CURRENCIES.includes(v);
+  if (k === "optBy") return typeof v === "string" && OPT_BY.includes(v);
   return typeof v === "number" && Number.isFinite(v) && v >= 0;
 }
 

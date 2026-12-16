@@ -5,6 +5,27 @@ numaraları [Semantic Versioning](https://semver.org/lang/tr/) kuralını izler.
 
 ## [2.1.0] — yayımlanmadı
 
+### AB Ecodesign kontrolü ve toplam sahip olma maliyeti (TOC)
+- **Ecodesign (AB 548/2014, 2019/1783 değişikliğiyle):** yağlı trafolar için kayıp
+  sınırları yönetmeliğin resmi metninden alındı (`src/engine/ecodesign.js`).
+  - 3150 kVA'ya kadar ve Um ≤ 36 kV: Tablo I.1 P0 ve Pk üst sınırları, satırlar arasında
+    doğrusal ara değer; 36 kV sargı veya 3.6 kV üstü AG için Tablo I.3a düzeltmesi
+    (Pk +%10, P0 +%15).
+  - 3150 kVA üstü veya Um > 36 kV: Tablo I.7 en düşük tepe verim endeksi (PEI).
+  - Tier 2 (varsayılan), Tier 1 veya kapalı; Um otomatik bulunur ya da elle girilir.
+  - Sonuç garanti şeridinde, Özet sekmesindeki kartta (tasarım ve garanti değerleri ayrı)
+    ve yazdırılan raporda görünür. Bilgi amaçlıdır, ihlal listesine girmez.
+  - Modellenmeyenler: çift gerilimli sargılar (Tablo I.3b), direk tipi trafolar (Tablo I.6),
+    PEI'de soğutma gücü (ONAN kabulü).
+- **TOC = malzeme maliyeti + A·P0 + B·Pk:** Fiyatlar bölümünde A ve B katsayıları
+  (para birimi/W) ve enerji fiyatı, süre, iskonto oranı ve yük oranından A ile B'yi bulan
+  hesaplayıcı. TOC garanti şeridinde, Maliyet sekmesinde ve raporda gösterilir.
+- **Optimizasyon ölçütü:** adaylar malzeme maliyetine veya TOC'a göre sıralanabilir.
+  Tabloya TOC ve Ecodesign (Eco) sütunları eklendi; "Fark" seçilen ölçüte göre.
+- Proje dosyasına yeni alanlar: `ecoTier`, `ecoUmHV`, `ecoUmLV` (girdiler) ve
+  `capA`, `capB`, `optBy` (fiyatlar). Eski dosyalar varsayılanlarla açılır.
+- Golden dosyası yalnızca bu üç yeni girdi alanı için yenilendi; hesap sonuçları değişmedi.
+
 ### Arayüz yenilemesi (hesap sonuçları değişmez)
 - **Yeni düzen:** solda dikey bölüm listesi, ortada girdi paneli, sağda sonuçlar. Orta
   genişlikte bölümler yatay şerit olur; telefonda "Girdiler / Sonuçlar" arasında geçilir.
