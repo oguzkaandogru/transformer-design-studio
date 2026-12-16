@@ -51,3 +51,35 @@ export function serialize(v) {
     return x;
   }));
 }
+
+/* Golden karşılaştırması: yapı, metinler ve mantıksal değerler birebir; sayılar
+ * çok küçük bir göreli farka kadar eşit sayılır. Node / V8 sürümleri Math.pow,
+ * Math.exp gibi işlemleri son bitte farklı yuvarlayabilir (ör. Node 22 ve 24
+ * arasında 1259.4146304280848 / …844); bu bir model değişikliği değildir.
+ * Gerçek bir model değişikliği bu toleranstan milyonlarca kat büyük fark üretir.
+ * Uyuşmayan yolların listesini döner (boşsa eşit). */
+export const GOLDEN_REL_TOL = 1e-9;
+export const GOLDEN_ABS_TOL = 1e-9;
+export function goldenDiff(got, exp, path = "", out = []) {
+  if (typeof got === "number" && typeof exp === "number") {
+    const tol = Math.max(GOLDEN_ABS_TOL, GOLDEN_REL_TOL * Math.max(Math.abs(got), Math.abs(exp)));
+    if (!(Math.abs(got - exp) <= tol)) out.push(`${path}: ${exp} → ${got}`);
+    return out;
+  }
+  if (got === null || exp === null || typeof got !== "object" || typeof exp !== "object") {
+    if (got !== exp) out.push(`${path}: ${JSON.stringify(exp)} → ${JSON.stringify(got)}`);
+    return out;
+  }
+  if (Array.isArray(got) !== Array.isArray(exp)) {
+    out.push(`${path}: dizi/nesne türü farklı`);
+    return out;
+  }
+  const keys = new Set([...Object.keys(got), ...Object.keys(exp)]);
+  for (const k of keys) {
+    const p = path ? `${path}.${k}` : k;
+    if (!(k in got)) out.push(`${p}: eksik`);
+    else if (!(k in exp)) out.push(`${p}: fazla`);
+    else goldenDiff(got[k], exp[k], p, out);
+  }
+  return out;
+}

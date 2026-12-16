@@ -5,6 +5,11 @@ numaraları [Semantic Versioning](https://semver.org/lang/tr/) kuralını izler.
 
 ## [2.1.0] — yayımlanmadı
 
+### Testler
+- Golden testi sayıları son bit yuvarlamasına toleranslı karşılaştırır (göreli 1e-9).
+  CI'daki Node 22 ile yerel Node 24 arasındaki son basamak farkı (`pre-ges`, `Pstray`)
+  v2.0.0'dan beri CI'ı kırıyordu; hesap sonuçları değişmedi.
+
 ### AB Ecodesign kontrolü ve toplam sahip olma maliyeti (TOC)
 - **Ecodesign (AB 548/2014, 2019/1783 değişikliğiyle):** yağlı trafolar için kayıp
   sınırları yönetmeliğin resmi metninden alındı (`src/engine/ecodesign.js`).
