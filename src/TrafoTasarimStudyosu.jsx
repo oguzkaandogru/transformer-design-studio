@@ -5,6 +5,7 @@ import {
   validateInputs, validatePreDesign, runGridSearch,
   serializeProject, parseProject, projectFileName,
 } from "./engine/index.js";
+import FullReport from "./components/FullReport.jsx";
 /*
 ================================================================
 TRAFO TASARIM STÜDYOSU
@@ -293,7 +294,7 @@ function DesignIdCard({ manual, inp }) {
     <div id="print-card" className="p-4 border rounded" style={{ borderColor: LINE, background: CARD }}>
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs font-bold uppercase tracking-wider" style={{ color: COPPER }}>Tasarım Kimlik Kartı</p>
-        <button onClick={() => window.print()} className="text-[10px] px-2 py-1 rounded border no-print" style={{ borderColor: LINE, color: STEEL }}>Yazdır</button>
+        <button type="button" onClick={() => window.print()} title="Tüm bölümleri içeren A4 raporu yazdır veya PDF olarak kaydet" className="text-[10px] px-2 py-1 rounded border no-print" style={{ borderColor: LINE, color: STEEL }}>Raporu yazdır / PDF</button>
       </div>
       <table className="w-full text-[11px] mb-2">
         <tbody>
@@ -321,12 +322,6 @@ function DesignIdCard({ manual, inp }) {
           ))}
         </tbody>
       </table>
-      <style>{`@media print {
-        body * { visibility: hidden; }
-        #print-card, #print-card * { visibility: visible; }
-        #print-card { position: absolute; top: 0; left: 0; width: 100%; }
-        .no-print { display: none; }
-      }`}</style>
     </div>
   );
 }
@@ -838,6 +833,7 @@ export default function TrafoTasarimStudyosu() {
   const [inp, setInp] = useState(() => (restored ? restored.inp : { ...BLANK }));
   const [prices, setPrices] = useState(() => (restored ? restored.prices : { ...PRICE_DEFAULTS }));
   const [notice, setNotice] = useState(restored ? "Son çalışmanız geri yüklendi." : null);
+  const [reportPreview, setReportPreview] = useState(false);
 
   const [running, setRunning] = useState(false);
   const [prog, setProg] = useState(0);
@@ -1027,6 +1023,8 @@ export default function TrafoTasarimStudyosu() {
             <ToolBtn onClick={newProject} title="Boş forma dön">Yeni</ToolBtn>
             <ToolBtn onClick={() => fileRef.current && fileRef.current.click()} title="Kaydedilmiş bir proje dosyasını (.json) aç">Aç…</ToolBtn>
             <ToolBtn onClick={saveProject} title="Girdileri ve fiyatları proje dosyası olarak indir" disabled={!started}>Kaydet</ToolBtn>
+            <ToolBtn onClick={() => setReportPreview((v) => !v)} title="Tam tasarım raporunu ekranda göster / gizle" disabled={!manual}>{reportPreview ? "Raporu kapat" : "Rapor"}</ToolBtn>
+            <ToolBtn onClick={() => window.print()} title="Tam raporu yazdır veya PDF olarak kaydet" disabled={!manual}>Yazdır / PDF</ToolBtn>
             <input ref={fileRef} type="file" accept="application/json,.json" className="hidden"
                    onChange={(e) => { openProject(e.target.files && e.target.files[0]); e.target.value = ""; }} />
           </div>
@@ -1796,6 +1794,11 @@ export default function TrafoTasarimStudyosu() {
           </div>
         )}
       </div>
+      {manual && (
+        <div className={reportPreview ? "px-4 pb-8" : ""}>
+          <FullReport manual={manual} inp={inp} prices={prices} cost={manualCost} preview={reportPreview} />
+        </div>
+      )}
     </div>
   );
 }

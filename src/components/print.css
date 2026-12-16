@@ -1,0 +1,102 @@
+/* Yazdırılabilir A4 ön tasarım raporu stilleri.
+ * Ekranda .print-report gizlidir; yalnızca .print-report--preview sınıfı eklendiğinde gösterilir.
+ * Yazdırma sırasında (@media print) sayfadaki diğer tüm öğeler gizlenir ve yalnızca .print-report basılır. */
+
+@page {
+  size: A4;
+  margin: 15mm;
+}
+
+.print-report {
+  display: none;
+}
+
+.print-report.print-report--preview {
+  display: block;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #16283c !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* .print-report'un üst kapsayıcıları ve kendi iç öğeleri dışındaki her şeyi gizle */
+  /* Yalnızca sayfada bir rapor varsa uygulanır; yoksa (boş form) sayfa olduğu gibi basılır */
+  body:has(.print-report) *:not(:has(.print-report)):not(.print-report):not(.print-report *) {
+    display: none !important;
+  }
+
+  /* .print-report'u barındıran üst kapsayıcıların boşluk, kenarlık ve kaydırma kısıtlarını sıfırla */
+  *:has(.print-report) {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    width: auto !important;
+    overflow: visible !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-report,
+  .print-report.print-report--preview {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #16283c !important;
+  }
+
+  .print-report * {
+    visibility: visible !important;
+  }
+
+  .print-report .no-print {
+    display: none !important;
+  }
+
+  /* Tabloların ve rapor bölümlerinin sayfa ortasında bölünmesini önle */
+  .print-report section,
+  .print-report .print-section,
+  .print-report .print-keep,
+  .print-report table,
+  .print-report tr,
+  .print-report footer {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-report h1,
+  .print-report h2,
+  .print-report h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .print-report thead {
+    display: table-header-group;
+  }
+
+  .print-report tfoot {
+    display: table-footer-group;
+  }
+}
