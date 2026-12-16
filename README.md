@@ -47,15 +47,39 @@ above (coil spacing, wall clearances, busbar exit) and the cooling tank from the
 the developed corrugated wall panels. Mass and cost distribution are shown as donut charts,
 and a printable summary card collects the guaranteed values against the calculated ones.
 
+## Working with projects
+
+- **Autosave:** the inputs and unit prices are kept in the browser and restored the next
+  time the page is opened.
+- **Save / Open:** the header buttons download the current project as a `.json` file and
+  open it again later (also on another computer). Files from older versions open with any
+  new fields filled with their defaults.
+- **Input checks:** a missing or physically meaningless value (empty, zero, negative, an
+  insulated size smaller than the bare size …) is marked under the field and no result is
+  shown until it is corrected. Results that cannot be computed (NaN / ∞) are reported as
+  violations instead of passing silently.
+- **Optimization** runs in a background Web Worker, so the page stays responsive; it can be
+  cancelled, and a warning appears when the inputs change after a run.
+
 ## Running it locally
 
 ```bash
 npm install
 npm run dev      # development server
-npm run build    # production build into docs/
+npm test         # engine regression and unit tests (Vitest)
+npm run lint     # ESLint
+npm run check    # lint + tests + production build into docs/
 ```
 
-Requires Node 18 or newer.
+Requires Node 20 or newer.
+
+### Tests
+
+`tests/golden/engine.json` holds the engine output for 26 input sets that exercise every
+calculation branch (conductor types, oval and asymmetric cores, cooling and expansion types,
+busbar, manual overrides). Any change that alters a calculated number fails the test. When
+a change to the model is intended, regenerate the file with `npm run golden:update`, review
+the difference with `git diff tests/golden`, and describe it in `CHANGELOG.md`.
 
 ## Deploying
 
@@ -76,15 +100,25 @@ otherwise the published page loads blank because the asset paths no longer match
 ## Structure
 
 ```
-src/TrafoTasarimStudyosu.jsx   the whole application
-   ├── computeDesign(inp)      pure calculation engine — no interface code
-   ├── suggestPreDesign(inp)   derives a starting design from the requirements
-   └── UI components           input panels, tables and scaled SVG drawings
+src/
+├── engine/                 pure calculation engine — no interface code
+│   ├── computeDesign.js    the design procedure: one input set → all results
+│   ├── geometry.js         stepped / oval core section, winding build
+│   ├── materials.js        core steels, oils, resistivities
+│   ├── auto.js             clearances by voltage class, empirical stray losses
+│   ├── preDesign.js        derives a starting design from the requirements
+│   ├── optimize.js         grid search (also used by optimize.worker.js)
+│   ├── validate.js         input checks run before the calculation
+│   ├── project.js          project file save / open
+│   ├── cost.js, defaults.js
+│   └── index.js            public interface of the engine
+├── components/             error boundary, printable report
+└── TrafoTasarimStudyosu.jsx   input panels, tables and scaled SVG drawings
+tests/                      Vitest: golden regression, optimizer, validation, project file
 ```
 
-The engine is deliberately kept as a single pure function so that it can be executed and
-tested on its own, independently of the interface, and so that a change to the interface
-cannot alter a calculated result.
+The engine is deliberately kept free of interface code so that it can be executed and
+tested on its own, and so that a change to the interface cannot alter a calculated result.
 
 ## Scope and limitations
 
@@ -98,6 +132,9 @@ In particular:
 - standardized core step configurations are not implemented — the core diameter is searched
   continuously, and the section it returns has to be replaced by the nearest standard one;
 - the guaranteed loss limits are entered by hand rather than derived from an efficiency class;
+- the pre-design suggestion does not aim at the guaranteed impedance; the impedance it gives
+  must be checked and the winding height / core diameter adjusted (or the optimizer used);
+- the busbar bending stress assumes each parallel bar carries the full force (conservative);
 - the impulse and applied-voltage withstand levels are not derived from the voltage class,
   and the dielectric design that follows from them is not covered;
 - the conductor is sized from the current density alone, with no stock list to constrain the
@@ -178,15 +215,39 @@ görünümü (pencere ölçüleri, step-lap, sıkıştırma demiri ve tijler), k
 açılmış dalga duvar panelleri. Ağırlık ve maliyet dağılımı halka grafiklerle, garanti
 değerleri ile hesap sonuçları da yazdırılabilir bir kimlik kartında gösterilir.
 
+## Projelerle çalışma
+
+- **Otomatik kayıt:** girdiler ve birim fiyatlar tarayıcıda saklanır, sayfa yeniden
+  açıldığında geri yüklenir.
+- **Kaydet / Aç:** üst çubuktaki düğmeler projeyi `.json` dosyası olarak indirir ve daha
+  sonra (başka bir bilgisayarda da) yeniden açar. Eski sürümde kaydedilmiş dosyalarda yeni
+  alanlar varsayılan değerleriyle tamamlanır.
+- **Girdi denetimi:** eksik veya fiziksel olarak anlamsız bir değer (boş, sıfır, negatif,
+  izoleli ölçünün çıplaktan küçük olması …) alanın altında işaretlenir ve düzeltilene kadar
+  sonuç gösterilmez. Hesaplanamayan sonuçlar (NaN / ∞) sessizce geçmek yerine ihlal olarak
+  raporlanır.
+- **Optimizasyon** arka planda bir Web Worker'da çalışır, sayfa donmaz; iptal edilebilir ve
+  çalıştırıldıktan sonra girdiler değişirse uyarı gösterilir.
+
 ## Çalıştırma
 
 ```bash
 npm install
 npm run dev      # geliştirme sunucusu
-npm run build    # dist/ altına üretim derlemesi
+npm test         # motor regresyon ve birim testleri (Vitest)
+npm run lint     # ESLint
+npm run check    # lint + testler + docs/ altına üretim derlemesi
 ```
 
-Node 18 veya üzeri gerekir.
+Node 20 veya üzeri gerekir.
+
+### Testler
+
+`tests/golden/engine.json`, hesabın her dalını çalıştıran 26 girdi setinin motor çıktısını
+saklar (iletken tipleri, oval ve asimetrik nüve, soğutma ve genleşme tipleri, bara, elle
+girilen değerler). Hesaplanan bir sayıyı değiştiren her değişiklik testi bozar. Modelde
+bilinçli bir değişiklik yapıldığında dosya `npm run golden:update` ile yenilenir, fark
+`git diff tests/golden` ile incelenir ve `CHANGELOG.md`'ye yazılır.
 
 ## Yayınlama
 
@@ -216,6 +277,9 @@ programının yerini tutmaz ve **bir transformatörü üretime vermek için uygu
 - standart nüve kademe konfigürasyonları uygulanmamıştır — çap sürekli aranır, dönen kesitin
   en yakın standart konfigürasyonla değiştirilmesi gerekir;
 - garanti kayıp limitleri bir verimlilik sınıfından türetilmez, elle girilir;
+- ön tasarım önerisi garanti edilen empedansı hedeflemez; önerinin verdiği Uk kontrol
+  edilmeli, sargı boyu / nüve çapı ayarlanmalı (veya optimizasyon kullanılmalı);
+- bara eğilme gerilmesinde her paralel baranın kuvvetin tamamını taşıdığı varsayılır (ihtiyatlı);
 - yıldırım darbe ve uygulanan gerilim seviyeleri gerilim sınıfından türetilmez; bunlara
   dayanan dielektrik tasarım kapsam dışıdır;
 - iletken yalnızca akım yoğunluğundan boyutlandırılır, stok listesi kısıtı yoktur;
