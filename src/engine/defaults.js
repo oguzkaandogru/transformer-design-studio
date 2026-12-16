@@ -27,7 +27,7 @@ const DEFAULTS = {
   lvType: "rect", lvFoilT: 1.4, lvDia: 3.15,
   lvDiaIns: 3.35, lvPar: 2, lvW: 11.5, lvT: 4.5, lvWi: 12.0, lvTi: 5.0, i2: 0.5, nd2: 3, wd2: 5, kComp: 0.92,
   hvType: "rect", hvDia: 2.24, hvDiaIns: 2.42, hvPar: 1, hvW: 15.0, hvT: 2.7, hvWi: 15.5, hvTi: 3.2,
-  i1lay: 0.35, nd1: 3, wd1: 5, aCoreLV: 15, gHVLV: 11, cpp: 14, cts: 40, ctl: 45, cy: 70, hgas: 250, hE: 170,
+  i1lay: 0.35, nd1: 3, wd1: 5, aCoreLV: 15, gHVLV: 11, cpp: 14, edge: 60, cts: 40, ctl: 45, cy: 70, hgas: 250, hE: 170,
   hG: 60, Ptank: 1100, Pbush: 100, Plead: 800, radW: 358, KV: 0.85, vRadPanel: 3.12, radKgPanel: 9.55,
   finAuto: true, finD: 240, finPitch: 45, finT: 1.5, finCover: 0.95, coverHV: 0.685, coverLV: 0.75, tSC: 2,
   sigmaMax: 800, Bmax: 1.75, tFill: 30, K1n: 18, K2n: 22, K3n: -31, P1n: 25, P2n: 10, dLwLp: 16,

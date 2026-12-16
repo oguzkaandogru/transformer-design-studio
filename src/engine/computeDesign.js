@@ -395,6 +395,7 @@ function computeDesign(inp) {
   r.TW = ceilTo(acrossRow + 2 * ctl, 5);
   r.Hoil = hG + 2 * cs.Wmax + r.LL + hE;
   r.TH = r.Hoil + (exp === "gaz" ? hgas : 100);
+  r.hgas = hgas;
   r.gLimit = gOverride > 0 ? gOverride : dtw - 0.8 * dto;
 
   const Ac1 = (2 + 2 * nd1) * Lm1 * ((r.hMek1 + edge) / 1000) * 3 * coverHV;
@@ -461,7 +462,8 @@ function computeDesign(inp) {
   if (exp === "gaz") {
     const V1g = (hgas * r.TW * r.TL) / 1e6;
     const dV = oil.alpha * r.Voil * (dtw + 0.8 * dto - tFill);
-    r.P2abs = ((1 * V1g) / (273 + tFill)) * ((273 + ta + dto) / (V1g - dV));
+    // Yağ genleşmesi gaz hacmini tamamen tüketiyorsa basınç sınırsızdır.
+    r.P2abs = V1g - dV > 0 ? ((1 * V1g) / (273 + tFill)) * ((273 + ta + dto) / (V1g - dV)) : Infinity;
     r.dP = r.P2abs - 1;
   } else if (exp === "depo") {
     const dV = oil.alpha * r.Voil * (ta + dto - tminAmb);
@@ -504,7 +506,13 @@ function computeDesign(inp) {
   const th0 = ta + dtw;
   const kSCLV = lvMat === "Cu" ? 106000 : 45700;
   const kSCHV = hvMat === "Cu" ? 106000 : 45700;
-  const scT = (J, kSC) => th0 + (2 * (th0 + 235)) / (kSC / (J * J * tSC) - 1);
+  // Payda sıfır veya negatifse (J²·t ≥ k) iletken kısa devre süresi içinde
+  // erime/sınırsız ısınma bölgesindedir: sonuç ∞ kabul edilir ki sınır
+  // kontrolü bunu yakalasın (eskiden negatif °C üretip "uygun" görünüyordu).
+  const scT = (J, kSC) => {
+    const den = kSC / (J * J * tSC) - 1;
+    return den > 0 ? th0 + (2 * (th0 + 235)) / den : Infinity;
+  };
 
   r.Isc2 = (r.I2ph * 100) / r.Z; r.J2 = r.Isc2 / r.A2; r.th2 = scT(r.J2, kSCLV);
   r.Isc1 = (r.I1ph * 100) / r.Z; r.J1 = r.Isc1 / r.A1; r.th1 = scT(r.J1, kSCHV);
@@ -630,9 +638,9 @@ function computeDesign(inp) {
   if (r.g2 > r.gLimit)
     r.viol.push(`AG gradyanı ${r.g2.toFixed(1)} K > izin ${r.gLimit.toFixed(1)} K`);
   if (r.th2 > scLimLV)
-    r.viol.push(`AG KD sıcaklığı ${r.th2.toFixed(0)}°C > ${scLimLV}°C (${lvMat})`);
+    r.viol.push(Number.isFinite(r.th2) ? `AG KD sıcaklığı ${r.th2.toFixed(0)}°C > ${scLimLV}°C (${lvMat})` : `AG KD sıcaklığı sınırsız: J²·t ≥ k, AG kesiti ${tSC} s kısa devreye dayanmıyor (${lvMat})`);
   if (r.th1 > scLimHV)
-    r.viol.push(`YG KD sıcaklığı ${r.th1.toFixed(0)}°C > ${scLimHV}°C (${hvMat})`);
+    r.viol.push(Number.isFinite(r.th1) ? `YG KD sıcaklığı ${r.th1.toFixed(0)}°C > ${scLimHV}°C (${hvMat})` : `YG KD sıcaklığı sınırsız: J²·t ≥ k, YG kesiti ${tSC} s kısa devreye dayanmıyor (${hvMat})`);
   if (r.hoop2 > hoopLimLV)
     r.viol.push(`AG hoop gerilmesi ${r.hoop2.toFixed(0)} > ${hoopLimLV} kg/cm² (${lvMat})`);
   if (r.hoop1 > hoopLimHV)
@@ -644,7 +652,7 @@ function computeDesign(inp) {
   if (r.hLV > r.hIns2 - 2 * (inp.lvKenar || 0) + 1)
     r.viol.push("AG sargısı inşa boyuna sığmıyor");
   if (exp === "gaz" && r.dP > 0.5)
-    r.viol.push(`Basınç artışı ${r.dP.toFixed(2)} > 0.5 kg/cm²`);
+    r.viol.push(Number.isFinite(r.dP) ? `Basınç artışı ${r.dP.toFixed(2)} > 0.5 kg/cm²` : "Yağ genleşmesi gaz yastığı hacmini aşıyor (basınç sınırsız)");
   if (cool === "fin" && !finAuto && r.finCap < Ptot)
     r.viol.push(`Dalga duvar yetersiz (${r.finCap.toFixed(0)} W < ${Ptot.toFixed(0)} W)`);
   if (cool === "fin" && finAuto && r.finCap < Ptot)
@@ -657,6 +665,26 @@ function computeDesign(inp) {
     r.viol.push(`Bara doğal frekansı ${r.bara.fn.toFixed(0)} Hz, ${f} veya ${2 * f} Hz'e (±%15) çok yakın`);
   if (r.bara && !r.bara.stressOK)
     r.viol.push(`Bara eğilme gerilmesi ${r.bara.fs.toFixed(0)} kg/cm² > ${r.bara.stressLim} kg/cm² (${r.bara.mat})`);
+
+  // Tanımsız sonuç denetimi: NaN/∞ içeren bir büyüklük karşılaştırmalarda
+  // "false" döndüğü için ihlal olarak görünmezdi; bunları açıkça işaretle.
+  const mustBeFinite = {
+    "Volt/sipir": r.Vt, "B": r.B, "P0": r.P0, "Pk": r.Pk, "Uk": r.Z,
+    "AG iletken kesiti": r.A2, "YG iletken kesiti": r.A1,
+    "AG gradyanı": r.g2, "YG gradyanı": r.g1,
+    "Nüve ağırlığı": r.Gfe, "AG iletken ağırlığı": r.Gcu2, "YG iletken ağırlığı": r.Gcu1,
+    "Yağ ağırlığı": r.Goil, "Kazan ağırlığı": r.Gtank,
+  };
+  if (cool === "fin") mustBeFinite["Dalga duvar kapasitesi"] = r.finCap;
+  if (Number.isNaN(r.th2)) mustBeFinite["AG KD sıcaklığı"] = r.th2;
+  if (Number.isNaN(r.th1)) mustBeFinite["YG KD sıcaklığı"] = r.th1;
+  if (exp === "gaz" && Number.isNaN(r.dP)) mustBeFinite["Basınç artışı"] = r.dP;
+  for (const [label, v] of Object.entries(mustBeFinite)) {
+    if (typeof v !== "number" || Number.isNaN(v) || !Number.isFinite(v))
+      r.viol.push(`${label} hesaplanamadı (${String(v)}) — girdileri kontrol edin`);
+  }
+  if (r.A2 <= 0) r.viol.push("AG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin");
+  if (r.A1 <= 0) r.viol.push("YG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin");
 
   r.feasible = r.viol.length === 0;
   r.LpaOK = LPAg > 0 ? r.LpA <= LPAg : null;

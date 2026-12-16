@@ -2,6 +2,8 @@ import React, { useState, useMemo, useRef, useCallback, useEffect } from "react"
 import {
   mround, CORE_MATS, OILS, matLabel, computeDesign, matPriceKey, materialCost, buildExample,
   suggestPreDesign, PRICE_DEFAULTS, BLANK,
+  validateInputs, validatePreDesign, runGridSearch,
+  serializeProject, parseProject, projectFileName,
 } from "./engine/index.js";
 /*
 ================================================================
@@ -26,18 +28,22 @@ const COPPER = "#A85B22", STEEL = "#5C6C7C", OK = "#1F7A5C", BAD = "#B3372E";
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
 /* ---------------- UI PARÇALARI ---------------- */
-const fmt = (v, n = 1) => (v == null || isNaN(v) ? "–" : Number(v).toFixed(n));
-function Num({ label, unit, value, onChange, step = 1, note, w = "6.5rem" }) {
+const fmt = (v, n = 1) => (v == null || v === "" || !Number.isFinite(Number(v)) ? "–" : Number(v).toFixed(n));
+function Num({ label, unit, value, onChange, step = 1, note, w = "6.5rem", error }) {
   return (
-    <label className="flex items-center justify-between gap-2 py-1" title={note || ""}>
-      <span className="text-xs" style={{ color: STEEL }}>{label}</span>
-      <div>
-        <input type="number" step={step} value={value} onChange={(e) => onChange(e.target.value === "" ? "" : +e.target.value)}
-               className="rounded border px-2 py-1 text-right text-xs outline-none"
-               style={{ width: w, borderColor: LINE, fontFamily: MONO, color: INK, background: "#FBFCFD" }} />
-        <span className="text-xs w-10 inline-block pl-2" style={{ color: STEEL }}>{unit}</span>
-      </div>
-    </label>
+    <div className="py-1">
+      <label className="flex items-center justify-between gap-2" title={note || ""}>
+        <span className="text-xs" style={{ color: error ? BAD : STEEL }}>{label}</span>
+        <div>
+          <input type="number" step={step} value={value ?? ""} aria-invalid={error ? true : undefined}
+                 onChange={(e) => onChange(e.target.value === "" ? "" : +e.target.value)}
+                 className="rounded border px-2 py-1 text-right text-xs outline-none focus:ring-1"
+                 style={{ width: w, borderColor: error ? BAD : LINE, fontFamily: MONO, color: INK, background: error ? "#FDF2F1" : "#FBFCFD" }} />
+          <span className="text-xs w-10 inline-block pl-2" style={{ color: STEEL }}>{unit}</span>
+        </div>
+      </label>
+      {error && <p role="alert" className="text-[10px] text-right pr-12 mt-0.5" style={{ color: BAD }}>{error}</p>}
+    </div>
   );
 }
 function Txt({ label, value, onChange, note, w = "13rem" }) {
@@ -50,9 +56,9 @@ function Txt({ label, value, onChange, note, w = "13rem" }) {
     </label>
   );
 }
-function Sel({ label, value, onChange, options }) {
+function Sel({ label, value, onChange, options, note }) {
   return (
-    <label className="flex items-center justify-between gap-2 py-1">
+    <label className="flex items-center justify-between gap-2 py-1" title={note || ""}>
       <span className="text-xs" style={{ color: STEEL }}>{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}
               className="rounded border px-2 py-1 text-xs max-w-[11rem]"
@@ -274,11 +280,14 @@ function GettingStarted({ onLoadExample }) {
 function DesignIdCard({ manual, inp }) {
   if (!manual) return null;
   const sapma = (hesap, garanti) => (garanti > 0 ? ((hesap - garanti) / garanti) * 100 : null);
+  const tP0 = (inp.P0Tol ?? 0.15) * 100, tPk = (inp.PkTol ?? 0.15) * 100, tZ = (inp.Ztol ?? 0.10) * 100;
+  // Renk, motorun ihlal kuralıyla aynı: kayıplar yalnızca üst toleransı aşınca,
+  // Uk iki yönlü toleransın dışına çıkınca, LpA garantiyi aşınca kırmızı.
   const rows = [
-    ["P0 (W)", inp.P0g, manual.P0, `%${((inp.P0Tol ?? 0.15) * 100).toFixed(0)}`, sapma(manual.P0, inp.P0g)],
-    ["Pk (W)", inp.Pkg, manual.Pk, `%${((inp.PkTol ?? 0.15) * 100).toFixed(0)}`, sapma(manual.Pk, inp.Pkg)],
-    ["Uk (%)", inp.Zg, manual.Z, `%${(inp.Ztol * 100).toFixed(0)}`, sapma(manual.Z, inp.Zg)],
-    ["LpA (dB)", inp.LPAg > 0 ? inp.LPAg : null, manual.LpA, "–", inp.LPAg > 0 ? sapma(manual.LpA, inp.LPAg) : null],
+    ["P0 (W)", inp.P0g, manual.P0, `+%${tP0.toFixed(0)}`, sapma(manual.P0, inp.P0g), (s) => s <= tP0],
+    ["Pk (W)", inp.Pkg, manual.Pk, `+%${tPk.toFixed(0)}`, sapma(manual.Pk, inp.Pkg), (s) => s <= tPk],
+    ["Uk (%)", inp.Zg, manual.Z, `±%${tZ.toFixed(0)}`, sapma(manual.Z, inp.Zg), (s) => Math.abs(s) <= tZ],
+    ["LpA (dB)", inp.LPAg > 0 ? inp.LPAg : null, manual.LpA, "–", inp.LPAg > 0 ? sapma(manual.LpA, inp.LPAg) : null, (s) => s <= 0],
   ];
   return (
     <div id="print-card" className="p-4 border rounded" style={{ borderColor: LINE, background: CARD }}>
@@ -301,13 +310,13 @@ function DesignIdCard({ manual, inp }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(([label, g, h, tol, s], i) => (
+          {rows.map(([label, g, h, tol, s, ok], i) => (
             <tr key={i}>
               <td className="py-0.5" style={{ color: STEEL }}>{label}</td>
               <td className="py-0.5 text-right font-mono">{g != null ? fmt(g, 2) : "–"}</td>
               <td className="py-0.5 text-right font-mono">{fmt(h, 2)}</td>
               <td className="py-0.5 text-right font-mono">{tol}</td>
-              <td className="py-0.5 text-right font-mono" style={{ color: s != null && Math.abs(s) > 15 ? BAD : OK }}>{s != null ? `%${s.toFixed(1)}` : "–"}</td>
+              <td className="py-0.5 text-right font-mono" style={{ color: s != null && !ok(s) ? BAD : OK }}>{s != null ? `%${s.toFixed(1)}` : "–"}</td>
             </tr>
           ))}
         </tbody>
@@ -595,7 +604,8 @@ function CoolingTankView({ manual }) {
     return (
       <svg key={keyBase} viewBox={`${-pad} ${-pad * 1.4} ${length + 2 * pad} ${h + pad * 2.8}`} className="w-full" style={{ maxHeight: "170px" }}>
         <rect x={0} y={0} width={length} height={h} fill="none" stroke={LINE} strokeWidth={fs * 0.06} />
-        {Array.from({ length: n }, (_, i) => (
+        {/* Çizim güvenliği: çok küçük hatvede milyonlarca SVG öğesi üretmemek için sınır */}
+        {Array.from({ length: Number.isFinite(n) ? Math.min(Math.max(0, Math.floor(n)), 400) : 0 }, (_, i) => (
           <rect key={i} x={marginX + i * finPitch} y={0} width={finDUsed} height={h} fill="#94A3B8" opacity={0.75} stroke={INK} strokeWidth={fs * 0.05} />
         ))}
         {n >= 2 && dimH(marginX, -fs * 0.8, marginX + finPitch, -fs * 0.8, `adım ${fmt(finPitch, 0)}`, "#B45309", fs)}
@@ -761,19 +771,126 @@ const INPUT_TABS = [
   { id: "fiyat", t: "Fiyatlar" },
 ];
 /* ---------------- ANA UYGULAMA ---------------- */
+/* Otomatik kayıt: tarayıcı kapanıp açılınca son çalışma geri gelir. */
+const AUTOSAVE_KEY = "tds:v2:autosave";
+function loadAutosave() {
+  try {
+    const txt = typeof localStorage !== "undefined" ? localStorage.getItem(AUTOSAVE_KEY) : null;
+    if (!txt) return null;
+    const p = parseProject(txt);
+    return p.error ? null : p;
+  } catch { return null; }
+}
+
+function TabBtn({ id, active, onSelect, children }) {
+  const on = active === id;
+  return (
+    <button type="button" role="tab" aria-selected={on} onClick={() => onSelect(id)}
+            className="px-4 py-2 text-xs font-bold tracking-widest uppercase rounded-t-md border border-b-0 transition-colors"
+            style={{ borderColor: on ? LINE : "transparent", background: on ? PAPER : "transparent", color: on ? COPPER : STEEL }}>
+      {children}
+    </button>
+  );
+}
+
+function PanelChip({ id, active, onSelect, children }) {
+  const on = active === id;
+  return (
+    <button type="button" role="tab" aria-selected={on} onClick={() => onSelect(id)}
+            className="px-3 py-1.5 text-[11px] font-bold tracking-wide uppercase rounded border transition-colors"
+            style={{ borderColor: on ? COPPER : LINE, background: on ? INK : CARD, color: on ? "#F2E7DC" : STEEL }}>
+      {children}
+    </button>
+  );
+}
+
+function ToolBtn({ onClick, children, title, disabled }) {
+  return (
+    <button type="button" onClick={onClick} title={title} disabled={disabled}
+            className="px-3 py-1.5 text-[11px] font-bold rounded border transition-colors disabled:opacity-40"
+            style={{ borderColor: "#3A4F66", color: "#F2E7DC", background: "transparent" }}>
+      {children}
+    </button>
+  );
+}
+
+/* Hesap girilemeyecek durumdaysa sağ panelde gösterilen hata listesi. */
+function InputErrors({ errors }) {
+  const list = Object.values(errors);
+  return (
+    <div role="alert" className="p-4 border rounded" style={{ borderColor: BAD, background: "#FDF2F1" }}>
+      <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: BAD }}>
+        Hesap için {list.length} girdi eksik veya geçersiz
+      </p>
+      <ul className="text-xs list-disc pl-5 space-y-0.5" style={{ color: INK }}>
+        {list.slice(0, 20).map((m, i) => <li key={i}>{m}</li>)}
+      </ul>
+      {list.length > 20 && <p className="text-[11px] mt-1" style={{ color: STEEL }}>… ve {list.length - 20} tane daha</p>}
+      <p className="text-[11px] mt-2" style={{ color: STEEL }}>İlgili alanlar sol panelde kırmızıyla işaretlidir.</p>
+    </div>
+  );
+}
+
 export default function TrafoTasarimStudyosu() {
+  const restored = useMemo(loadAutosave, []);
   const [mode, setMode] = useState("tasarim");
   const [panel, setPanel] = useState("ister");
-  const [inp, setInp] = useState({ ...BLANK });
-  const [prices, setPrices] = useState({ ...PRICE_DEFAULTS });
+  const [inp, setInp] = useState(() => (restored ? restored.inp : { ...BLANK }));
+  const [prices, setPrices] = useState(() => (restored ? restored.prices : { ...PRICE_DEFAULTS }));
+  const [notice, setNotice] = useState(restored ? "Son çalışmanız geri yüklendi." : null);
 
   const [running, setRunning] = useState(false);
   const [prog, setProg] = useState(0);
   const [optOut, setOptOut] = useState(null);
-  const cancelRef = useRef(false);
+  const workerRef = useRef(null);
+  const fileRef = useRef(null);
 
   const set = (k) => (v) => setInp((s) => ({ ...s, [k]: v }));
   const setP = (k) => (v) => setPrices((s) => ({ ...s, [k]: v }));
+
+  const errors = useMemo(() => validateInputs(inp), [inp]);
+  const preErrors = useMemo(() => validatePreDesign(inp), [inp]);
+  // Alan hataları, kullanıcı bir transformatör tanımlamaya başladıktan sonra gösterilir
+  // (boş form ilk açıldığında her alanın kırmızı görünmemesi için).
+  const started = ["S", "U1", "U2", "d", "T2"].some((k) => inp[k] !== "" && inp[k] != null);
+  const bind = (k) => ({ value: inp[k], onChange: set(k), error: started ? errors[k] : undefined });
+
+  // Otomatik kayıt (yazmayı seyreltmek için kısa gecikmeyle)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { localStorage.setItem(AUTOSAVE_KEY, serializeProject(inp, prices)); } catch { /* kota / gizli mod */ }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [inp, prices]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  useEffect(() => () => { if (workerRef.current) workerRef.current.terminate(); }, []);
+
+  const saveProject = () => {
+    const blob = new Blob([serializeProject(inp, prices)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = projectFileName(inp);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setNotice("Proje dosyası indirildi.");
+  };
+  const openProject = async (file) => {
+    if (!file) return;
+    const p = parseProject(await file.text());
+    if (p.error) { setNotice(p.error); return; }
+    setInp(p.inp); setPrices(p.prices); setOptOut(null);
+    setNotice(`"${file.name}" açıldı.`);
+  };
+  const newProject = () => {
+    if (!window.confirm("Mevcut girdiler temizlensin mi? Kaydetmediğiniz değişiklikler kaybolur.")) return;
+    setInp({ ...BLANK }); setPrices({ ...PRICE_DEFAULTS }); setOptOut(null);
+  };
 
   /* ---- Sürüklenebilir bölme çubuğu (sol girdi paneli / sağ çıktı paneli) ----
      Geniş ekranda düzen, viewport genişliğinin tamamını kullanır ve iki panel
@@ -796,6 +913,8 @@ export default function TrafoTasarimStudyosu() {
     };
   }, []);
 
+  const dragCleanupRef = useRef(null);
+  useEffect(() => () => { if (dragCleanupRef.current) dragCleanupRef.current(); }, []);
   const startDrag = useCallback((e) => {
     e.preventDefault();
     const startX = (e.touches ? e.touches[0].clientX : e.clientX);
@@ -811,7 +930,9 @@ export default function TrafoTasarimStudyosu() {
       window.removeEventListener("touchend", up);
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
+      dragCleanupRef.current = null;
     };
+    dragCleanupRef.current = up;
     document.body.style.userSelect = "none";
     document.body.style.cursor = "col-resize";
     window.addEventListener("mousemove", move);
@@ -820,16 +941,23 @@ export default function TrafoTasarimStudyosu() {
     window.addEventListener("touchend", up);
   }, [leftW]);
 
-  /* Hesap, bir tasarımı tanımlayan asgari alanlar girilmeden çalıştırılmaz;
-     aksi halde boş formda anlamsız (NaN) çıktılar görünürdü. */
-  const ready = ["S", "f", "U1", "U2", "d", "T2", "lvHw"].every((k) => Number(inp[k]) > 0);
+  /* Hesap yalnızca tüm girdiler doğrulamadan geçince çalışır; aksi halde
+     boş veya hatalı alanlar anlamsız (NaN/∞) çıktılar üretirdi.
+     "started": kullanıcı bir transformatör tanımlamaya başladı mı? Başlamadıysa
+     karşılama ekranı, başladıysa ve hata varsa hata listesi gösterilir. */
+  const ready = Object.keys(errors).length === 0;
+  const [engineError, setEngineError] = useState(null);
   const manual = useMemo(() => {
     if (!ready) return null;
     try {
       const r = computeDesign(inp);
-      return r && isFinite(r.Vt) ? r : null;
-    } catch { return null; }
+      return r && Number.isFinite(r.Vt) ? r : null;
+    } catch (err) {
+      console.error("computeDesign hatası", err);
+      return null;
+    }
   }, [inp, ready]);
+  useEffect(() => { setEngineError(ready && !manual ? "Hesap motoru bu girdilerle sonuç üretemedi." : null); }, [ready, manual]);
 
   const manualCost = manual ? materialCost(manual, prices) : null;
   const costFe = manual ? manual.Gfe * prices.fe : null;
@@ -839,96 +967,51 @@ export default function TrafoTasarimStudyosu() {
   const costSteel = manual ? manual.Gtank * prices.steel : null;
   const costRad = manual ? manual.Grad * prices.rad : null;
 
-  /* ---- Optimizasyon Modülü (Grid Search) ---- */
-  const runOptimize = useCallback(async () => {
-    setRunning(true); setProg(0); setOptOut(null); cancelRef.current = false;
-    const t0 = performance.now();
-    const d_start = mround(inp.d * 0.85, 5);
-    const d_end = mround(inp.d * 1.15, 5);
-    const T2_start = Math.max(1, Math.round(inp.T2 * 0.75));
-    const T2_end = Math.round(inp.T2 * 1.25);
-    let validDesigns = [];
-    let totalSteps = ((d_end - d_start) / 5 + 1) * (T2_end - T2_start + 1);
-    let currentStep = 0;
-    const fail = { P0: 0, Pk: 0, Z: 0, B: 0, kisit: 0, hata: 0 };
-    const violCounts = {};
-    for (let test_d = d_start; test_d <= d_end; test_d += 5) {
-      for (let test_T2 = T2_start; test_T2 <= T2_end; test_T2++) {
-        currentStep++;
-        if (currentStep % 15 === 0) {
-          await new Promise(r => setTimeout(r, 0));
-          setProg((currentStep / totalSteps) * 100);
-        }
-        if (cancelRef.current) break;
-        // d taranırken tek bir tasarıma bağlı elle geometri değerleri (net kesit,
-        // pencere eni) serbest bırakılır — yoksa her aday aynı sabit değerle
-        // tutarsızlaşır ve hiçbir aday geçemez. Diğer elle alanlar korunur.
-        let testInp = { ...inp, d: test_d, T2: test_T2, AnetOverride: 0, winWoverride: 0 };
-        let res;
-        try {
-          res = computeDesign(testInp);
-        } catch (e) { fail.hata++; continue; }
-        const tolPk = inp.PkTol ?? 0.15;
-        const tolP0 = inp.P0Tol ?? 0.15;
-        const tolZ = inp.Ztol ?? 0.10;
-        const okP0 = res.P0 <= inp.P0g * (1 + tolP0);
-        const okPk = res.Pk <= inp.Pkg * (1 + tolPk);
-        const okZ = Math.abs(res.Z - inp.Zg) <= (inp.Zg * tolZ);
-        const okB = res.B <= inp.Bmax && res.B >= 1.2;
-        if (okP0 && okPk && okZ && okB && res.feasible) {
-          const cost = materialCost(res, prices);
-          validDesigns.push({ d: test_d, T2: test_T2, res, cost });
-        } else {
-          if (!okP0) fail.P0++;
-          if (!okPk) fail.Pk++;
-          if (!okZ) fail.Z++;
-          if (!okB) fail.B++;
-          if (!res.feasible) {
-            fail.kisit++;
-            for (const v of res.viol) {
-              const key = v.length > 55 ? v.slice(0, 55) + "…" : v;
-              violCounts[key] = (violCounts[key] || 0) + 1;
-            }
-          }
-        }
-      }
-      if (cancelRef.current) break;
+  /* ---- Optimizasyon Modülü (Grid Search) ----
+     Tarama bir Web Worker'da çalışır, arayüz donmaz. Worker desteklenmiyorsa
+     (eski tarayıcı / test ortamı) aynı saf fonksiyon ana iş parçacığında çalışır. */
+  const runOptimize = useCallback(() => {
+    if (!ready) return;
+    setRunning(true); setProg(0); setOptOut(null);
+    const snapshot = { ...inp };
+    const finish = (out) => { setOptOut(out); setRunning(false); setProg(100); workerRef.current = null; };
+    let w = null;
+    try {
+      w = new Worker(new URL("./engine/optimize.worker.js", import.meta.url), { type: "module" });
+    } catch { w = null; }
+    if (!w) {
+      setTimeout(() => finish(runGridSearch(snapshot, prices)), 0);
+      return;
     }
-    validDesigns.sort((a, b) => a.cost - b.cost);
-    const top = validDesigns.slice(0, 10);
-    const topViol = Object.entries(violCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    setOptOut({ top, time: performance.now() - t0, totalFound: validDesigns.length, tried: currentStep, fail, topViol });
+    workerRef.current = w;
+    w.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.type === "progress") setProg(m.value);
+      else if (m.type === "done") { finish({ ...m.out, inp: snapshot }); w.terminate(); }
+      else if (m.type === "error") { setNotice("Optimizasyon hatası: " + m.message); setRunning(false); w.terminate(); workerRef.current = null; }
+    };
+    w.onerror = () => { setNotice("Optimizasyon başlatılamadı."); setRunning(false); w.terminate(); workerRef.current = null; };
+    w.postMessage({ inp: snapshot, prices });
+  }, [inp, prices, ready]);
+
+  const cancelOptimize = () => {
+    if (workerRef.current) { workerRef.current.terminate(); workerRef.current = null; }
     setRunning(false);
-    setProg(100);
-  }, [inp, prices]);
+    setNotice("Optimizasyon iptal edildi.");
+  };
+
+  // Optimizasyondan sonra girdiler değiştiyse sonuç bayattır
+  const optStale = !!(optOut && optOut.inp && JSON.stringify({ ...optOut.inp, d: 0, T2: 0 }) !== JSON.stringify({ ...inp, d: 0, T2: 0 }));
 
   const loadToManual = (item) => {
     if (item) {
-      setInp((v) => ({ ...v, d: item.d, T2: item.T2 }));
+      // Tarama sırasında serbest bırakılan elle geometri değerleri burada da
+      // sıfırlanır; aksi halde aktarılan tasarım optimizasyondakinden farklı olurdu.
+      setInp((v) => ({ ...v, d: item.d, T2: item.T2, AnetOverride: 0, winWoverride: 0 }));
       setMode("tasarim");
       setPanel("nuve");
     }
   };
-
-  const TabBtn = ({ id, children }) => (
-    <button onClick={() => setMode(id)}
-            className="px-4 py-2 text-xs font-bold tracking-widest uppercase rounded-t-md border border-b-0 transition-colors"
-            style={{ borderColor: mode === id ? LINE : "transparent", background: mode === id ? PAPER : "transparent", color: mode === id ? COPPER : "#B9C4CD" }}>
-      {children}
-    </button>
-  );
-
-  const PanelChip = ({ id, children }) => (
-    <button onClick={() => setPanel(id)}
-            className="px-3 py-1.5 text-[11px] font-bold tracking-wide uppercase rounded border transition-colors"
-            style={{
-              borderColor: panel === id ? COPPER : LINE,
-              background: panel === id ? INK : CARD,
-              color: panel === id ? "#F2E7DC" : STEEL,
-            }}>
-      {children}
-    </button>
-  );
 
   return (
     <div className="min-h-screen pb-20" style={{ background: PAPER, color: INK }}>
@@ -936,14 +1019,28 @@ export default function TrafoTasarimStudyosu() {
         <p className="text-xs tracking-widest uppercase" style={{ color: "#8FA1B3" }}>
           Yağlı tip dağıtım transformatörleri · elektriksel ve mekanik tasarım hesabı
         </p>
-        <h1 className="text-xl font-bold tracking-wide" style={{ color: "#F2E7DC" }}>
-          TRAFO TASARIM STÜDYOSU <span className="text-sm font-normal" style={{ color: COPPER }}>Oval Çekirdek &amp; Karma İletken</span>
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold tracking-wide" style={{ color: "#F2E7DC" }}>
+            TRAFO TASARIM STÜDYOSU <span className="text-sm font-normal" style={{ color: COPPER }}>Oval Çekirdek &amp; Karma İletken</span>
+          </h1>
+          <div className="flex flex-wrap gap-1 no-print">
+            <ToolBtn onClick={newProject} title="Boş forma dön">Yeni</ToolBtn>
+            <ToolBtn onClick={() => fileRef.current && fileRef.current.click()} title="Kaydedilmiş bir proje dosyasını (.json) aç">Aç…</ToolBtn>
+            <ToolBtn onClick={saveProject} title="Girdileri ve fiyatları proje dosyası olarak indir" disabled={!started}>Kaydet</ToolBtn>
+            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden"
+                   onChange={(e) => { openProject(e.target.files && e.target.files[0]); e.target.value = ""; }} />
+          </div>
+        </div>
       </header>
+      {notice && (
+        <div role="status" className="px-4 py-2 text-xs border-b no-print" style={{ background: "#FFF8E6", borderColor: LINE, color: INK }}>
+          {notice}
+        </div>
+      )}
 
-      <div className="flex flex-wrap gap-1 px-4 mt-4 border-b" style={{ borderColor: LINE }}>
-        <TabBtn id="tasarim">Tasarım Stüdyosu</TabBtn>
-        <TabBtn id="optimizasyon">Optimizasyon</TabBtn>
+      <div role="tablist" className="flex flex-wrap gap-1 px-4 mt-4 border-b" style={{ borderColor: LINE }}>
+        <TabBtn id="tasarim" active={mode} onSelect={setMode}>Tasarım Stüdyosu</TabBtn>
+        <TabBtn id="optimizasyon" active={mode} onSelect={setMode}>Optimizasyon</TabBtn>
       </div>
 
       <div className="p-4">
@@ -961,44 +1058,52 @@ export default function TrafoTasarimStudyosu() {
                 (xl:sticky + xl:max-h). Mobil/tablet'te normal sayfa akışında kalır. */}
             <div className="flex flex-col gap-2 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1">
               <div className="flex flex-wrap gap-1">
-                {INPUT_TABS.map((t) => <PanelChip key={t.id} id={t.id}>{t.t}</PanelChip>)}
+                {INPUT_TABS.map((t) => <PanelChip key={t.id} id={t.id} active={panel} onSelect={setPanel}>{t.t}</PanelChip>)}
               </div>
 
               <div className="p-4 border rounded" style={{ borderColor: LINE, background: CARD }}>
                 {panel === "ister" && (
                   <>
                     <SubHeader>Anma Değerleri</SubHeader>
-                    <Num label="Güç" unit="kVA" value={inp.S} onChange={set("S")} />
-                    <Num label="Frekans" unit="Hz" value={inp.f} onChange={set("f")} />
-                    <Num label="YG nominal (hat)" unit="V" value={inp.U1} onChange={set("U1")} />
-                    <Num label="AG nominal (hat)" unit="V" value={inp.U2} onChange={set("U2")} />
-                    <Sel label="Bağlantı grubu" value={inp.group} onChange={set("group")} options={[{ v: "Dyn11", t: "Dyn11" }, { v: "Dyn5", t: "Dyn5" }]} />
+                    <Num label="Güç" unit="kVA" {...bind("S")} />
+                    <Num label="Frekans" unit="Hz" {...bind("f")} />
+                    <Num label="YG nominal (hat)" unit="V" {...bind("U1")} />
+                    <Num label="AG nominal (hat)" unit="V" {...bind("U2")} />
+                    <Sel label="Bağlantı grubu" {...bind("group")} options={[{ v: "Dyn11", t: "Dyn11" }, { v: "Dyn5", t: "Dyn5" }]} />
 
                     <SubHeader>Garanti Değerleri</SubHeader>
-                    <Num label="P0 garantisi" unit="W" value={inp.P0g} onChange={set("P0g")} />
-                    <Num label="P0 toleransı" unit="oran" value={inp.P0Tol} onChange={set("P0Tol")} step={0.01} />
-                    <Num label="Pk garantisi (75°C)" unit="W" value={inp.Pkg} onChange={set("Pkg")} />
-                    <Num label="Pk toleransı" unit="oran" value={inp.PkTol} onChange={set("PkTol")} step={0.01} />
-                    <Num label="Uk garantisi" unit="%" value={inp.Zg} onChange={set("Zg")} step={0.1} />
-                    <Num label="Uk toleransı" unit="oran" value={inp.Ztol} onChange={set("Ztol")} step={0.01} />
-                    <Num label="Ses basıncı garantisi" unit="dB" value={inp.LPAg} onChange={set("LPAg")} note="0 girilirse denetlenmez" />
+                    <Num label="P0 garantisi" unit="W" {...bind("P0g")} />
+                    <Num label="P0 toleransı" unit="oran" {...bind("P0Tol")} step={0.01} />
+                    <Num label="Pk garantisi (75°C)" unit="W" {...bind("Pkg")} />
+                    <Num label="Pk toleransı" unit="oran" {...bind("PkTol")} step={0.01} />
+                    <Num label="Uk garantisi" unit="%" {...bind("Zg")} step={0.1} />
+                    <Num label="Uk toleransı" unit="oran" {...bind("Ztol")} step={0.01} />
+                    <Num label="Ses basıncı garantisi" unit="dB" {...bind("LPAg")} note="0 girilirse denetlenmez" />
 
                     <SubHeader>Tip Seçimleri</SubHeader>
-                    <Sel label="AG iletken tipi" value={inp.lvType} onChange={set("lvType")} options={[{ v: "rect", t: "Yassı" }, { v: "foil", t: "Folyo" }, { v: "round", t: "Emaye" }]} />
-                    <Sel label="YG iletken tipi" value={inp.hvType} onChange={set("hvType")} options={[{ v: "rect", t: "Yassı" }, { v: "round", t: "Emaye" }]} />
-                    <Sel label="Nüve sacı" value={inp.coreMat} onChange={set("coreMat")} options={Object.keys(CORE_MATS).map((k) => ({ v: k, t: k }))} />
-                    <Sel label="Kazan soğutması" value={inp.cool} onChange={set("cool")} options={[{ v: "fin", t: "Dalga duvarlı" }, { v: "rad", t: "Radyatörlü" }]} />
-                    <Sel label="Genleşme Tipi" value={inp.exp} onChange={set("exp")} options={[{ v: "depo", t: "Genleşme Depolu" }, { v: "gaz", t: "Hermetik (Gaz Yastıklı)" }, { v: "duvar", t: "Hermetik (Tam Dolu)" }]} />
+                    <Sel label="AG iletken tipi" {...bind("lvType")} options={[{ v: "rect", t: "Yassı" }, { v: "foil", t: "Folyo" }, { v: "round", t: "Emaye" }]} />
+                    <Sel label="YG iletken tipi" {...bind("hvType")} options={[{ v: "rect", t: "Yassı" }, { v: "round", t: "Emaye" }]} />
+                    <Sel label="Nüve sacı" {...bind("coreMat")} options={Object.keys(CORE_MATS).map((k) => ({ v: k, t: k }))} />
+                    <Sel label="Kazan soğutması" {...bind("cool")} options={[{ v: "fin", t: "Dalga duvarlı" }, { v: "rad", t: "Radyatörlü" }]} />
+                    <Sel label="Genleşme Tipi" {...bind("exp")} options={[{ v: "depo", t: "Genleşme Depolu" }, { v: "gaz", t: "Hermetik (Gaz Yastıklı)" }, { v: "duvar", t: "Hermetik (Tam Dolu)" }]} />
 
                     <SubHeader>Ön Tasarım (İsterlerden başlangıç öner)</SubHeader>
-                    <Num label="B varsayımı (başlangıç)" unit="T" value={inp.Bseed} onChange={set("Bseed")} step={0.01} note="Sert sınır DEĞİL — sadece nüve çapını bulmak için ilk varsayım. Gerçek B, Bmax ile ayrıca (İsterler'deki garanti) kontrol edilir" />
-                    <Num label="J varsayımı — Al" unit="A/mm²" value={inp.JsAl} onChange={set("JsAl")} step={0.05} note="Tercih/başlangıç değeri, sert sınır değil" />
-                    <Num label="J varsayımı — Cu" unit="A/mm²" value={inp.JsCu} onChange={set("JsCu")} step={0.05} note="Tercih/başlangıç değeri, sert sınır değil" />
-                    <Num label="Kat izolasyonu katsayısı" unit="V/mm" value={inp.kIzoDiv} onChange={set("kIzoDiv")} step={100} note="Vt×2×kattaki sipir bu katsayıya bölünüp önerilen kat izolasyonu bulunur (Sargılar sekmesinde canlı gösterilir). Tipik aralık 4500–6500 V/mm" />
-                    <Chk label="GES trafosu" value={inp.gesTip} onChange={set("gesTip")} note="Açıksa AG yalıtımı ve kenar bandı önerisi daha kalın seçilir (GES trafoları daha fazla strese maruz kalıyor)" />
+                    <Num label="B varsayımı (başlangıç)" unit="T" {...bind("Bseed")} step={0.01} note="Sert sınır DEĞİL — sadece nüve çapını bulmak için ilk varsayım. Gerçek B, Bmax ile ayrıca (İsterler'deki garanti) kontrol edilir" />
+                    <Num label="J varsayımı — Al" unit="A/mm²" {...bind("JsAl")} step={0.05} note="Tercih/başlangıç değeri, sert sınır değil" />
+                    <Num label="J varsayımı — Cu" unit="A/mm²" {...bind("JsCu")} step={0.05} note="Tercih/başlangıç değeri, sert sınır değil" />
+                    <Num label="Kat izolasyonu katsayısı" unit="V/mm" {...bind("kIzoDiv")} step={100} note="Vt×2×kattaki sipir bu katsayıya bölünüp önerilen kat izolasyonu bulunur (Sargılar sekmesinde canlı gösterilir). Tipik aralık 4500–6500 V/mm" />
+                    <Chk label="GES trafosu" {...bind("gesTip")} note="Açıksa AG yalıtımı ve kenar bandı önerisi daha kalın seçilir (GES trafoları daha fazla strese maruz kalıyor)" />
                     <button
-                      onClick={() => setInp((v) => ({ ...v, ...suggestPreDesign(v) }))}
-                      className="w-full mt-2 py-2 rounded text-xs font-bold"
+                      type="button"
+                      disabled={Object.keys(preErrors).length > 0}
+                      title={Object.keys(preErrors).length ? "Önce: " + Object.values(preErrors).join(", ") : ""}
+                      onClick={() => setInp((v) => {
+                        const out = { ...v, ...suggestPreDesign(v) };
+                        // İnşa boyu boşsa tipik pencere/çap oranıyla başlat (örnek tasarımla aynı kural)
+                        if (!(Number(out.lvHw) > 0)) { const hw = Math.round((2.65 * out.d) / 5) * 5; out.lvHw = hw; out.Hw = hw; }
+                        return out;
+                      })}
+                      className="w-full mt-2 py-2 rounded text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
                       style={{ background: COPPER, color: "#fff" }}
                     >
                       Ön Tasarım Öner (d, T2, iletkenler, kenar bandı, AG yalıtımı)
@@ -1013,11 +1118,11 @@ export default function TrafoTasarimStudyosu() {
                 {panel === "sargi" && (
                   <>
                     <SubHeader>Sarım Sayıları ve Boy</SubHeader>
-                    <Num label="AG sarım sayısı (T2)" unit="tur" value={inp.T2} onChange={set("T2")} note="B = Vt/(4.44·f·Anet) ve Vt = V2/T2 olduğundan B, T2 ile TERS orantılı. T2 azaldıkça B artar — bu yüzden Bmax, T2 için bir ALT sınır belirler: T2 ≥ V2/(4.44·f·Bmax·Anet), aksi halde B garanti edilen Bmax'ı aşar (bkz. Sargılar sekmesindeki B üst sınırı ve Özet'teki B çıktısı)" />
-                    <Num label="YG sarım sayısı (elle, ops.)" unit="tur" value={inp.T1override} onChange={set("T1override")} note="0 = otomatik hesap (T2 × U1/U2 oranından, tap kademeleri dahil)" />
+                    <Num label="AG sarım sayısı (T2)" unit="tur" {...bind("T2")} note="B = Vt/(4.44·f·Anet) ve Vt = V2/T2 olduğundan B, T2 ile TERS orantılı. T2 azaldıkça B artar — bu yüzden Bmax, T2 için bir ALT sınır belirler: T2 ≥ V2/(4.44·f·Bmax·Anet), aksi halde B garanti edilen Bmax'ı aşar (bkz. Sargılar sekmesindeki B üst sınırı ve Özet'teki B çıktısı)" />
+                    <Num label="YG sarım sayısı (elle, ops.)" unit="tur" {...bind("T1override")} note="0 = otomatik hesap (T2 × U1/U2 oranından, tap kademeleri dahil)" />
                     <Num
                       label={inp.lvType === "rect" ? "İnşa boyu (AG silindiri)" : inp.lvType === "foil" ? "AG folyo genişliği" : "AG sarıma ayrılan boy"}
-                      unit="mm" value={inp.lvHw} onChange={set("lvHw")} step={5}
+                      unit="mm" {...bind("lvHw")} step={5}
                       note={inp.lvType === "rect"
                         ? "İnşa boyunu AG belirler; kenar şeritleri bunun içindedir. YG buna göre hesaplanır"
                         : inp.lvType === "foil"
@@ -1030,69 +1135,69 @@ export default function TrafoTasarimStudyosu() {
                     )}
 
                     <SubHeader>AG Sargısı (LV)</SubHeader>
-                    <Sel label="AG iletken malzemesi" value={inp.lvMat} onChange={set("lvMat")} options={[{ v: "Al", t: "Alüminyum" }, { v: "Cu", t: "Bakır" }]} />
-                    {inp.lvType === "foil" && <Num label="AG folyo kalınlığı" unit="mm" value={inp.lvFoilT} onChange={set("lvFoilT")} step={0.1} />}
+                    <Sel label="AG iletken malzemesi" {...bind("lvMat")} options={[{ v: "Al", t: "Alüminyum" }, { v: "Cu", t: "Bakır" }]} />
+                    {inp.lvType === "foil" && <Num label="AG folyo kalınlığı" unit="mm" {...bind("lvFoilT")} step={0.1} />}
                     {inp.lvType === "round" && ( <>
-                      <Num label="AG tel Ø izolesiz" unit="mm" value={inp.lvDia} onChange={set("lvDia")} step={0.05} />
-                      <Num label="AG tel Ø izoleli" unit="mm" value={inp.lvDiaIns} onChange={set("lvDiaIns")} step={0.05} />
-                      <Num label="AG paralel tel sayısı" unit="" value={inp.lvPar} onChange={set("lvPar")} />
+                      <Num label="AG tel Ø izolesiz" unit="mm" {...bind("lvDia")} step={0.05} />
+                      <Num label="AG tel Ø izoleli" unit="mm" {...bind("lvDiaIns")} step={0.05} />
+                      <Num label="AG paralel tel sayısı" unit="" {...bind("lvPar")} />
                     </>)}
                     {inp.lvType === "rect" && ( <>
-                      <Num label="AG iletken w izolesiz" unit="mm" value={inp.lvW} onChange={set("lvW")} step={0.1} />
-                      <Num label="AG t izolesiz" unit="mm" value={inp.lvT} onChange={set("lvT")} step={0.1} />
-                      <Num label="AG w izoleli" unit="mm" value={inp.lvWi} onChange={set("lvWi")} step={0.1} />
-                      <Num label="AG t izoleli" unit="mm" value={inp.lvTi} onChange={set("lvTi")} step={0.1} />
-                      <Num label="AG paralel iletken" unit="" value={inp.lvPar} onChange={set("lvPar")} />
+                      <Num label="AG iletken w izolesiz" unit="mm" {...bind("lvW")} step={0.1} />
+                      <Num label="AG t izolesiz" unit="mm" {...bind("lvT")} step={0.1} />
+                      <Num label="AG w izoleli" unit="mm" {...bind("lvWi")} step={0.1} />
+                      <Num label="AG t izoleli" unit="mm" {...bind("lvTi")} step={0.1} />
+                      <Num label="AG paralel iletken" unit="" {...bind("lvPar")} />
                     </>)}
-                    <Num label="AG kat arası yalıtım" unit="mm" value={inp.i2} onChange={set("i2")} step={0.1}
+                    <Num label="AG kat arası yalıtım" unit="mm" {...bind("i2")} step={0.1}
                          note={manual ? `Önerilen (canlı, Vt×2×kattaki sipir/${inp.kIzoDiv||6500}): ${fmt(manual.i2Rec, 2)} mm — pratikte 0.13–0.26mm arası, katlar/maliyete göre serbestçe seçilir` : undefined} />
-                    <Num label="AG kanal sayısı" unit="" value={inp.nd2} onChange={set("nd2")} />
-                    <Num label="AG kanal genişliği" unit="mm" value={inp.wd2} onChange={set("wd2")} />
-                    <Num label="AG kenar şeridi/bandı" unit="mm" value={inp.lvKenar} onChange={set("lvKenar")} step={0.5} note="Üst ve alt uçtaki kenar bandı (tek uç değeri). Folyo/emaye: İnşa = Mekanik + 2×kenar. Yassı: Mekanik = İnşa − 2×kenar" />
-                    <Num label="AG radyal (elle)" unit="mm" value={inp.lvRadyal} onChange={set("lvRadyal")} step={0.1} note="0 = iletkenlerden hesapla. Bilinen bir radyal yapıyı birebir kurmak için; sadece geometriyi etkiler, kesit/direnç iletkenden gelir" />
-                    <Num label="Folyo sıkıştırma faktörü" unit="" value={inp.kComp} onChange={set("kComp")} step={0.01} note="Sadece folyo AG için etkili" />
+                    <Num label="AG kanal sayısı" unit="" {...bind("nd2")} />
+                    <Num label="AG kanal genişliği" unit="mm" {...bind("wd2")} />
+                    <Num label="AG kenar şeridi/bandı" unit="mm" {...bind("lvKenar")} step={0.5} note="Üst ve alt uçtaki kenar bandı (tek uç değeri). Folyo/emaye: İnşa = Mekanik + 2×kenar. Yassı: Mekanik = İnşa − 2×kenar" />
+                    <Num label="AG radyal (elle)" unit="mm" {...bind("lvRadyal")} step={0.1} note="0 = iletkenlerden hesapla. Bilinen bir radyal yapıyı birebir kurmak için; sadece geometriyi etkiler, kesit/direnç iletkenden gelir" />
+                    <Num label="Folyo sıkıştırma faktörü" unit="" {...bind("kComp")} step={0.01} note="Sadece folyo AG için etkili" />
 
                     <SubHeader>YG Sargısı (HV)</SubHeader>
-                    <Sel label="YG iletken malzemesi" value={inp.hvMat} onChange={set("hvMat")} options={[{ v: "Al", t: "Alüminyum" }, { v: "Cu", t: "Bakır" }]} />
+                    <Sel label="YG iletken malzemesi" {...bind("hvMat")} options={[{ v: "Al", t: "Alüminyum" }, { v: "Cu", t: "Bakır" }]} />
                     {inp.hvType === "round" && ( <>
-                      <Num label="YG tel Ø izolesiz" unit="mm" value={inp.hvDia} onChange={set("hvDia")} step={0.05} />
-                      <Num label="YG tel Ø izoleli" unit="mm" value={inp.hvDiaIns} onChange={set("hvDiaIns")} step={0.05} />
-                      <Num label="YG paralel tel sayısı" unit="" value={inp.hvPar} onChange={set("hvPar")} />
+                      <Num label="YG tel Ø izolesiz" unit="mm" {...bind("hvDia")} step={0.05} />
+                      <Num label="YG tel Ø izoleli" unit="mm" {...bind("hvDiaIns")} step={0.05} />
+                      <Num label="YG paralel tel sayısı" unit="" {...bind("hvPar")} />
                     </>)}
                     {inp.hvType === "rect" && ( <>
-                      <Num label="YG iletken w izolesiz" unit="mm" value={inp.hvW} onChange={set("hvW")} step={0.1} />
-                      <Num label="YG t izolesiz" unit="mm" value={inp.hvT} onChange={set("hvT")} step={0.1} />
-                      <Num label="YG w izoleli" unit="mm" value={inp.hvWi} onChange={set("hvWi")} step={0.1} />
-                      <Num label="YG t izoleli" unit="mm" value={inp.hvTi} onChange={set("hvTi")} step={0.1} />
-                      <Num label="YG paralel iletken" unit="" value={inp.hvPar} onChange={set("hvPar")} />
+                      <Num label="YG iletken w izolesiz" unit="mm" {...bind("hvW")} step={0.1} />
+                      <Num label="YG t izolesiz" unit="mm" {...bind("hvT")} step={0.1} />
+                      <Num label="YG w izoleli" unit="mm" {...bind("hvWi")} step={0.1} />
+                      <Num label="YG t izoleli" unit="mm" {...bind("hvTi")} step={0.1} />
+                      <Num label="YG paralel iletken" unit="" {...bind("hvPar")} />
                     </>)}
-                    <Num label="YG katman arası yalıtım" unit="mm" value={inp.i1lay} onChange={set("i1lay")} step={0.05}
+                    <Num label="YG katman arası yalıtım" unit="mm" {...bind("i1lay")} step={0.05}
                          note={manual ? `Önerilen (canlı): ${fmt(manual.i1layRec, 2)} mm — 3–7×0.1mm aralığında (0.3–0.7mm), tipik ortalama ~0.5mm kullanılıyor. İlk kat için gerekmez (AG-YG boşluğu zaten izole eder)` : undefined} />
-                    <Num label="YG kanal sayısı" unit="" value={inp.nd1} onChange={set("nd1")} />
-                    <Num label="YG kanal genişliği" unit="mm" value={inp.wd1} onChange={set("wd1")} />
-                    <Num label="YG kenar şeridi/bandı" unit="mm" value={inp.hvKenar} onChange={set("hvKenar")} step={0.5} note="Tek uç değeri. YG'nin kata sığan sarımı = ortak inşa boyu − 2×bu değer" />
-                    <Num label="YG radyal (elle)" unit="mm" value={inp.hvRadyal} onChange={set("hvRadyal")} step={0.1} note="0 = iletkenlerden hesapla" />
+                    <Num label="YG kanal sayısı" unit="" {...bind("nd1")} />
+                    <Num label="YG kanal genişliği" unit="mm" {...bind("wd1")} />
+                    <Num label="YG kenar şeridi/bandı" unit="mm" {...bind("hvKenar")} step={0.5} note="Tek uç değeri. YG'nin kata sığan sarımı = ortak inşa boyu − 2×bu değer" />
+                    <Num label="YG radyal (elle)" unit="mm" {...bind("hvRadyal")} step={0.1} note="0 = iletkenlerden hesapla" />
 
                     <SubHeader>Radyal Yapı Detayları</SubHeader>
                     {inp.coreShape === "oval" ? ( <>
-                      <Num label="Çekirdek–AG boşluğu (geniş yön)" unit="mm" value={inp.gapCoreLvGenis} onChange={set("gapCoreLvGenis")} step={0.5} note="O yöndeki TOPLAM büyüme (iki taraf toplamı)" />
-                      <Num label="Çekirdek–AG boşluğu (dar yön)" unit="mm" value={inp.gapCoreLvDar} onChange={set("gapCoreLvDar")} step={0.5} note="O yöndeki TOPLAM büyüme (iki taraf toplamı)" />
-                      <Num label="Başlangıç barası" unit="mm" value={inp.leadStartLV} onChange={set("leadStartLV")} step={0.5} note="Düz (geniş) tarafa tek taraflı oturur; sadece geniş ölçüyü büyütür. 0 = yok" />
-                      <Num label="Kalıp silindiri + kanal" unit="mm" value={inp.kalipSilindir} onChange={set("kalipSilindir")} step={0.5} note="Başlangıç barası ile AG radyal arasındaki satır; her iki yöne eşit eklenir. 0 = yok" />
-                      <Num label="AG geniş yön ek payı" unit="mm" value={inp.lvGenisExtra} onChange={set("lvGenisExtra")} step={0.5} note="AG radyalın geniş yönde dar yönden fazla büyüdüğü miktar (örn. 76/68 → 8)" />
-                      <Num label="Çıkış barası + PSP" unit="mm" value={inp.leadEndLV} onChange={set("leadEndLV")} step={0.5} note="Düz (geniş) tarafa tek taraflı; sadece geniş ölçüyü büyütür. 0 = yok" />
-                      <Num label="AG–YG arası kanal" unit="mm" value={inp.hvLvKanal} onChange={set("hvLvKanal")} step={0.5} note="Her iki yönde TOPLAM büyüme (taraf başına yarısı)" />
-                      <Num label="YG alt izolasyon" unit="mm" value={inp.hvAltIzol} onChange={set("hvAltIzol")} step={0.5} note="Her iki yönde TOPLAM büyüme; sonrası YG iç çapıdır" />
-                      <Num label="YG geniş yön ek payı" unit="mm" value={inp.hvGenisExtra} onChange={set("hvGenisExtra")} step={0.5} note="YG radyalın geniş yönde fazlası (örn. 162/154 → 8)" />
-                      <Sel label="Bobin dizilim yönü" value={inp.ovalYerlesim} onChange={set("ovalYerlesim")}
+                      <Num label="Çekirdek–AG boşluğu (geniş yön)" unit="mm" {...bind("gapCoreLvGenis")} step={0.5} note="O yöndeki TOPLAM büyüme (iki taraf toplamı)" />
+                      <Num label="Çekirdek–AG boşluğu (dar yön)" unit="mm" {...bind("gapCoreLvDar")} step={0.5} note="O yöndeki TOPLAM büyüme (iki taraf toplamı)" />
+                      <Num label="Başlangıç barası" unit="mm" {...bind("leadStartLV")} step={0.5} note="Düz (geniş) tarafa tek taraflı oturur; sadece geniş ölçüyü büyütür. 0 = yok" />
+                      <Num label="Kalıp silindiri + kanal" unit="mm" {...bind("kalipSilindir")} step={0.5} note="Başlangıç barası ile AG radyal arasındaki satır; her iki yöne eşit eklenir. 0 = yok" />
+                      <Num label="AG geniş yön ek payı" unit="mm" {...bind("lvGenisExtra")} step={0.5} note="AG radyalın geniş yönde dar yönden fazla büyüdüğü miktar (örn. 76/68 → 8)" />
+                      <Num label="Çıkış barası + PSP" unit="mm" {...bind("leadEndLV")} step={0.5} note="Düz (geniş) tarafa tek taraflı; sadece geniş ölçüyü büyütür. 0 = yok" />
+                      <Num label="AG–YG arası kanal" unit="mm" {...bind("hvLvKanal")} step={0.5} note="Her iki yönde TOPLAM büyüme (taraf başına yarısı)" />
+                      <Num label="YG alt izolasyon" unit="mm" {...bind("hvAltIzol")} step={0.5} note="Her iki yönde TOPLAM büyüme; sonrası YG iç çapıdır" />
+                      <Num label="YG geniş yön ek payı" unit="mm" {...bind("hvGenisExtra")} step={0.5} note="YG radyalın geniş yönde fazlası (örn. 162/154 → 8)" />
+                      <Sel label="Bobin dizilim yönü" {...bind("ovalYerlesim")}
                            options={[{ v: "genis", t: "Geniş taraf yan yana" }, { v: "dar", t: "Dar taraf yan yana" }]}
                            note="Komşu bobinler hangi yön boyunca dizili? A(ES), bacak aralığı ve tank boyutları buna göre hesaplanır" />
                     </> ) : ( <>
-                      <Num label="Kalıp silindiri payı (bilgi)" unit="mm" value={inp.coreLvCylinder} onChange={set("coreLvCylinder")} step={0.5} note="Çekirdek-AG boşluğunun (aCoreLV) NE KADARI silindir — salt bilgi amaçlı alt-ayrıştırma, toplam boşluğu DEĞİŞTİRMEZ" />
-                      <Num label="Ek kalıp silindiri + kanal" unit="mm" value={inp.kalipEkstraRound} onChange={set("kalipEkstraRound")} step={0.5} note="Yukarıdakinden farklı: boşluğa (aCoreLV) İLAVE, gerçek bir radyal katman. Nüve-AG boşluğu ile AG radyal arasında ayrı bir katman varsa buraya gir. 0 = yok" />
-                      <Num label="AG-YG bariyer/sarma kalınlığı" unit="mm" value={inp.hvLvWrap} onChange={set("hvLvWrap")} step={0.5} note="AG-YG boşluğunun ne kadarı bariyer (kalanı iki kanala eşit bölünür)" />
-                      <Num label="Başlangıç barası payı" unit="mm" value={inp.leadStartLV} onChange={set("leadStartLV")} step={0.5} note="0 = modellenmiyor; elle girilen pay" />
-                      <Num label="Çıkış barası + PSP payı" unit="mm" value={inp.leadEndLV} onChange={set("leadEndLV")} step={0.5} note="0 = modellenmiyor; elle girilen pay" />
+                      <Num label="Kalıp silindiri payı (bilgi)" unit="mm" {...bind("coreLvCylinder")} step={0.5} note="Çekirdek-AG boşluğunun (aCoreLV) NE KADARI silindir — salt bilgi amaçlı alt-ayrıştırma, toplam boşluğu DEĞİŞTİRMEZ" />
+                      <Num label="Ek kalıp silindiri + kanal" unit="mm" {...bind("kalipEkstraRound")} step={0.5} note="Yukarıdakinden farklı: boşluğa (aCoreLV) İLAVE, gerçek bir radyal katman. Nüve-AG boşluğu ile AG radyal arasında ayrı bir katman varsa buraya gir. 0 = yok" />
+                      <Num label="AG-YG bariyer/sarma kalınlığı" unit="mm" {...bind("hvLvWrap")} step={0.5} note="AG-YG boşluğunun ne kadarı bariyer (kalanı iki kanala eşit bölünür)" />
+                      <Num label="Başlangıç barası payı" unit="mm" {...bind("leadStartLV")} step={0.5} note="0 = modellenmiyor; elle girilen pay" />
+                      <Num label="Çıkış barası + PSP payı" unit="mm" {...bind("leadEndLV")} step={0.5} note="0 = modellenmiyor; elle girilen pay" />
                     </> )}
                   </>
                 )}
@@ -1100,14 +1205,14 @@ export default function TrafoTasarimStudyosu() {
                 {panel === "nuve" && (
                   <>
                     <SubHeader>Nüve / Bobin Şekli</SubHeader>
-                    <Sel label="Kesit şekli" value={inp.coreShape} onChange={set("coreShape")} options={[{ v: "round", t: "Yuvarlak" }, { v: "oval", t: "Oval (uzatılmış)" }]} />
-                    <Num label={inp.coreShape === "oval" ? "Dar uzunluk (d)" : "Çekirdek dairesi d"} unit="mm" value={inp.d} onChange={set("d")} note={inp.coreShape === "oval" ? "Yuvarlak uçların çapı" : ""} />
+                    <Sel label="Kesit şekli" {...bind("coreShape")} options={[{ v: "round", t: "Yuvarlak" }, { v: "oval", t: "Oval (uzatılmış)" }]} />
+                    <Num label={inp.coreShape === "oval" ? "Dar uzunluk (d)" : "Çekirdek dairesi d"} unit="mm" {...bind("d")} note={inp.coreShape === "oval" ? "Yuvarlak uçların çapı" : ""} />
                     {inp.coreShape === "oval" && (
-                      <Num label="Geniş uzunluk" unit="mm" value={inp.ovalGenis} onChange={set("ovalGenis")} note="Dar uzunluk + düz kısım. Geniş < dar girilirse düz kısım 0 kabul edilir" />
+                      <Num label="Geniş uzunluk" unit="mm" {...bind("ovalGenis")} note="Dar uzunluk + düz kısım. Geniş < dar girilirse düz kısım 0 kabul edilir" />
                     )}
 
                     <SubHeader>Nüve Paketi</SubHeader>
-                    <Sel label="Kesit simetrisi" value={inp.coreSym} onChange={set("coreSym")}
+                    <Sel label="Kesit simetrisi" {...bind("coreSym")}
                          options={[{ v: "sim", t: "Simetrik" }, { v: "asim", t: "Asimetrik (baralı taraf az kademeli)" }]}
                          note="Bara geçen (AG) tarafta, bara kalınlığına yer açmak için daha az kademe dizilir" />
                     {inp.coreSym === "asim" ? ( <>
@@ -1116,12 +1221,12 @@ export default function TrafoTasarimStudyosu() {
                     </> ) : (
                       <Sel label="Basamak sayısı" value={inp.nSteps} onChange={(v) => set("nSteps")(+v)} options={[5, 7, 9, 11].map((n) => ({ v: n, t: `${n} basamak` }))} />
                     )}
-                    <Txt label="Kademe genişlikleri (elle)" value={inp.stepWidthsManual} onChange={set("stepWidthsManual")}
+                    <Txt label="Kademe genişlikleri (elle)" {...bind("stepWidthsManual")}
                          note={`Geniş→dar, virgülle: "200,180,160,140,120". Boşsa formülden (10mm yuvarlanmış) türetilir. Asimetrikte AG tarafı listenin ilk (en geniş) N tanesini kullanır — YG'deki fazladan dar kademe otomatik düşer, tıpkı üretim tablondaki gibi`} />
-                    <Num label="Net kesit (elle, son çare)" unit="mm²" value={inp.AnetOverride} onChange={set("AnetOverride")} step={100}
+                    <Num label="Net kesit (elle, son çare)" unit="mm²" {...bind("AnetOverride")} step={100}
                          note="0 = kademe modelinden (yukarıdaki genişlikler + sac kalınlığına göre laminasyon yuvarlaması ile) otomatik" />
                     <SubHeader>Step-Lap & Takozlar</SubHeader>
-                    <Sel label="Birleşim tipi" value={inp.stepLapJoint} onChange={set("stepLapJoint")}
+                    <Sel label="Birleşim tipi" {...bind("stepLapJoint")}
                          options={[{ v: "steplap", t: "Step-lap" }, { v: "normal", t: "Normal (bindirmeli mitred)" }]}
                          note="Step-lap birleşimde P0 yapı faktörü ~%12–15, I0 uyartım faktörü ~%40 düşer" />
                     {inp.stepLapJoint === "steplap" && ( <>
@@ -1130,33 +1235,33 @@ export default function TrafoTasarimStudyosu() {
                       <Sel label="Sac dizimi" value={inp.stepLapSheets} onChange={(v) => set("stepLapSheets")(+v)}
                            options={[{ v: 1, t: "Tek sac (1)" }, { v: 2, t: "Çift sac (2)" }]}
                            note="Tek sac dizimi daha iyi yapı faktörü verir; 3×2 = 3 step-lap çift sac" />
-                      <Num label="Step-lap kaydırma" unit="mm" value={inp.stepLapShift} onChange={set("stepLapShift")} step={0.5}
+                      <Num label="Step-lap kaydırma" unit="mm" {...bind("stepLapShift")} step={0.5}
                            note="Birleşme noktalarındaki grup kayması (çizimde gösterilir; kayıp etkisi birleşim tipiyle modellenir)" />
                     </>)}
-                    <Num label="Alt takoz boyu" unit="mm" value={inp.takozAlt} onChange={set("takozAlt")} step={1}
+                    <Num label="Alt takoz boyu" unit="mm" {...bind("takozAlt")} step={1}
                          note="Bobin altındaki tahta takoz. 0 girilirse pencere boyu, boyun mesafesi (cy) ile hesaplanır" />
-                    <Num label="Üst takoz boyu" unit="mm" value={inp.takozUst} onChange={set("takozUst")} step={1}
+                    <Num label="Üst takoz boyu" unit="mm" {...bind("takozUst")} step={1}
                          note="Bobin üstündeki tahta takoz. Alt+üst girilirse pencere boyu = inşa boyu + alt + üst" />
-                    <Num label="Sıkıştırma demiri (presbant)" unit="mm" value={inp.presBarT} onChange={set("presBarT")} step={1}
+                    <Num label="Sıkıştırma demiri (presbant)" unit="mm" {...bind("presBarT")} step={1}
                          note="0 = çizimde gösterilmez. Sadece Nüve (Karşıdan Görünüm) çiziminde görsel — ağırlık/hacim hesabına girmez" />
-                    <Num label="Dikey tij sayısı" unit="adet" value={inp.tieRodN} onChange={set("tieRodN")}
+                    <Num label="Dikey tij sayısı" unit="adet" {...bind("tieRodN")}
                          note="0 = çizimde gösterilmez. Alt/üst sıkıştırma demirini birbirine bağlayan tijler (görsel, presbant>0 gerektirir)" />
-                    <Num label="Dikey tij çapı" unit="mm" value={inp.tieRodD} onChange={set("tieRodD")} step={1} />
+                    <Num label="Dikey tij çapı" unit="mm" {...bind("tieRodD")} step={1} />
                     <SubHeader>Pencere Ölçüleri (isteğe bağlı elle)</SubHeader>
-                    <Num label="İç pencere boyu (elle)" unit="mm" value={inp.LLoverride} onChange={set("LLoverride")} step={5}
+                    <Num label="İç pencere boyu (elle)" unit="mm" {...bind("LLoverride")} step={5}
                          note="0 = otomatik (inşa boyu + takoz/boyun). Elle girilirse nüve ağırlığı, yağ yüksekliği vb. buna göre; gerekenden küçükse ihlal uyarısı verir" />
-                    <Num label="İç pencere eni (elle)" unit="mm" value={inp.winWoverride} onChange={set("winWoverride")} step={5}
+                    <Num label="İç pencere eni (elle)" unit="mm" {...bind("winWoverride")} step={5}
                          note="0 = otomatik. Elle girilirse bacak aralığı CL = eni + bacak genişliği olur; bobinler arası boşluk (AWF) yeniden hesaplanır, faz–faz mesafesinin altına düşerse ihlal verir. Ort./Dış pencere ölçüleri bunlardan türer" />
                     {!CORE_MATS[inp.coreMat] && ( <>
-                      <Num label="Özel sac kalınlığı" unit="mm" value={inp.lamTManual} onChange={set("lamTManual")} step={0.01}
+                      <Num label="Özel sac kalınlığı" unit="mm" {...bind("lamTManual")} step={0.01}
                            note="Bilgi/görünüm amaçlı — hesapta kalınlığın etkisi dolgu faktörü (ksf) üzerinden girilir: 0.23 ve altı için ~0.965, 0.27–0.30 için ~0.97" />
-                      <Num label="Özel dolgu faktörü (ksf)" unit="" value={inp.ksf} onChange={set("ksf")} step={0.001} />
-                      <Num label="Özel özgül kayıp" unit="W/kg" value={inp.wSpManual} onChange={set("wSpManual")} step={0.01} />
-                      <Num label="Özel özgül VA" unit="VA/kg" value={inp.VAspManual} onChange={set("VAspManual")} step={0.1} />
-                      <Num label="Yapı faktörü (kbf)" unit="" value={inp.kbf} onChange={set("kbf")} step={0.01} />
+                      <Num label="Özel dolgu faktörü (ksf)" unit="" {...bind("ksf")} step={0.001} />
+                      <Num label="Özel özgül kayıp" unit="W/kg" {...bind("wSpManual")} step={0.01} />
+                      <Num label="Özel özgül VA" unit="VA/kg" {...bind("VAspManual")} step={0.1} />
+                      <Num label="Yapı faktörü (kbf)" unit="" {...bind("kbf")} step={0.01} />
                     </>)}
-                    <Num label="Köşe katsayısı (kcorn)" unit="" value={inp.kcorn} onChange={set("kcorn")} step={0.005} />
-                    <Num label="B üst sınırı" unit="T" value={inp.Bmax} onChange={set("Bmax")} step={0.01} />
+                    <Num label="Köşe katsayısı (kcorn)" unit="" {...bind("kcorn")} step={0.005} />
+                    <Num label="B üst sınırı" unit="T" {...bind("Bmax")} step={0.01} />
 
                     <SubHeader>Elektriksel Boşluklar</SubHeader>
                     {inp.coreShape === "oval" && (
@@ -1165,29 +1270,29 @@ export default function TrafoTasarimStudyosu() {
                         "Radyal Yapı Detayları" alanlarından (geniş/dar yön ayrı) alınır.
                       </p>
                     )}
-                    <Chk label="Boşlukları otomatik türet" value={inp.autoGeom} onChange={set("autoGeom")} note="Um sınıfına göre IEC tablolarından" />
+                    <Chk label="Boşlukları otomatik türet" {...bind("autoGeom")} note="Um sınıfına göre IEC tablolarından" />
                     {!inp.autoGeom && ( <>
                       {inp.coreShape !== "oval" && ( <>
-                        <Num label="Nüve–AG mesafesi" unit="mm" value={inp.aCoreLV} onChange={set("aCoreLV")} />
-                        <Num label="AG–YG kanalı" unit="mm" value={inp.gHVLV} onChange={set("gHVLV")} />
+                        <Num label="Nüve–AG mesafesi" unit="mm" {...bind("aCoreLV")} />
+                        <Num label="AG–YG kanalı" unit="mm" {...bind("gHVLV")} />
                       </>)}
-                      <Num label="Faz–faz mesafesi (AWF)" unit="mm" value={inp.cpp} onChange={set("cpp")} note="Bobinler arası boşluk — radyal tablodaki AWF budur" />
-                      <Num label="Boyun mesafesi (cy)" unit="mm" value={inp.cy} onChange={set("cy")} />
-                      <Num label="Kenar payı (edge)" unit="mm" value={inp.edge} onChange={set("edge")} />
-                      <Num label="Tank–sargı (cts)" unit="mm" value={inp.cts} onChange={set("cts")} />
-                      <Num label="Tank–bacak (ctl)" unit="mm" value={inp.ctl} onChange={set("ctl")} />
-                      <Num label="Üst yalıtım (hE)" unit="mm" value={inp.hE} onChange={set("hE")} />
-                      <Num label="Alt takoz (hG)" unit="mm" value={inp.hG} onChange={set("hG")} />
-                      <Num label="Gaz yastığı yük. (hgas)" unit="mm" value={inp.hgas} onChange={set("hgas")} />
+                      <Num label="Faz–faz mesafesi (AWF)" unit="mm" {...bind("cpp")} note="Bobinler arası boşluk — radyal tablodaki AWF budur" />
+                      <Num label="Boyun mesafesi (cy)" unit="mm" {...bind("cy")} />
+                      <Num label="Kenar payı (edge)" unit="mm" {...bind("edge")} />
+                      <Num label="Tank–sargı (cts)" unit="mm" {...bind("cts")} />
+                      <Num label="Tank–bacak (ctl)" unit="mm" {...bind("ctl")} />
+                      <Num label="Üst yalıtım (hE)" unit="mm" {...bind("hE")} />
+                      <Num label="Alt takoz (hG)" unit="mm" {...bind("hG")} />
+                      <Num label="Gaz yastığı yük. (hgas)" unit="mm" {...bind("hgas")} />
                     </>)}
-                    <Num label="Gradyan limiti (elle, ops.)" unit="K" value={inp.gOverride} onChange={set("gOverride")} note="0 = dtw − 0.8·dto" />
+                    <Num label="Gradyan limiti (elle, ops.)" unit="K" {...bind("gOverride")} note="0 = dtw − 0.8·dto" />
                   </>
                 )}
 
                 {panel === "sogutma" && (
                   <>
                     <SubHeader>Yağ & Isıl</SubHeader>
-                    <Sel label="Yağ tipi" value={inp.oilType} onChange={set("oilType")} options={Object.keys(OILS).map((k) => ({ v: k, t: k }))} />
+                    <Sel label="Yağ tipi" {...bind("oilType")} options={Object.keys(OILS).map((k) => ({ v: k, t: k }))} />
                     {OILS[inp.oilType] && (
                       <p className="text-[10px] py-1" style={{ color: STEEL }}>
                         ρ={OILS[inp.oilType].rho} g/cm³ · {OILS[inp.oilType].tip}
@@ -1199,107 +1304,107 @@ export default function TrafoTasarimStudyosu() {
                         )}
                       </p>
                     )}
-                    <Num label="Ortam sıcaklığı (ta)" unit="°C" value={inp.ta} onChange={set("ta")} />
-                    <Num label="Min. ortam (tminAmb)" unit="°C" value={inp.tminAmb} onChange={set("tminAmb")} />
-                    <Num label="Yağ üst sıcaklık artışı (dto)" unit="K" value={inp.dto} onChange={set("dto")} />
-                    <Num label="Sargı sıcaklık artışı (dtw)" unit="K" value={inp.dtw} onChange={set("dtw")} />
-                    <Num label="Doldurma sıcaklığı (tFill)" unit="°C" value={inp.tFill} onChange={set("tFill")} />
+                    <Num label="Ortam sıcaklığı (ta)" unit="°C" {...bind("ta")} />
+                    <Num label="Min. ortam (tminAmb)" unit="°C" {...bind("tminAmb")} />
+                    <Num label="Yağ üst sıcaklık artışı (dto)" unit="K" {...bind("dto")} />
+                    <Num label="Sargı sıcaklık artışı (dtw)" unit="K" {...bind("dtw")} />
+                    <Num label="Doldurma sıcaklığı (tFill)" unit="°C" {...bind("tFill")} />
                     {inp.exp === "depo" && ( <>
-                      <Num label="Konservatör çapı" unit="mm" value={inp.consD} onChange={set("consD")} step={10} note="0 = otomatik (çizimde 400mm varsayılan gösterilir). Sadece 'Genleşme Deposu' çizimini besler, ağırlık/maliyete girmez" />
-                      <Num label="Konservatör boyu" unit="mm" value={inp.consL} onChange={set("consL")} step={10} note="0 = otomatik (kapasite ≈ 3×Vcons kuralından türetilir)" />
+                      <Num label="Konservatör çapı" unit="mm" {...bind("consD")} step={10} note="0 = otomatik (çizimde 400mm varsayılan gösterilir). Sadece 'Genleşme Deposu' çizimini besler, ağırlık/maliyete girmez" />
+                      <Num label="Konservatör boyu" unit="mm" {...bind("consL")} step={10} note="0 = otomatik (kapasite ≈ 3×Vcons kuralından türetilir)" />
                     </>)}
 
-                    <Num label="Tank sac kalınlığı" unit="mm" value={inp.tankPlateT} onChange={set("tankPlateT")} step={0.5}
+                    <Num label="Tank sac kalınlığı" unit="mm" {...bind("tankPlateT")} step={0.5}
                          note="0 = 5mm varsayılan. Tank ağırlığı (Gtank) ve dolayısıyla yağ hacminin bir kısmı buna bağlı" />
-                    <Num label="Dalga duvar gelişmiş yüzey çarpanı" unit="" value={inp.paintDevMult} onChange={set("paintDevMult")} step={0.1}
+                    <Num label="Dalga duvar gelişmiş yüzey çarpanı" unit="" {...bind("paintDevMult")} step={0.1}
                          note="Boyanacak alan hesabında dalga duvarın kıvrımdan gelen ek yüzeyi için. Varsayılan 1 = basit (2×derinlik×yükseklik); gerçek geometriye göre kalibre edilmelidir" />
-                    {inp.cool === "rad" && <Num label="Radyatör panel boya alanı" unit="m²/panel" value={inp.radPanelArea} onChange={set("radPanelArea")} step={0.1} />}
+                    {inp.cool === "rad" && <Num label="Radyatör panel boya alanı" unit="m²/panel" {...bind("radPanelArea")} step={0.1} />}
                     <SubHeader>Kaçak / Ek Kayıplar</SubHeader>
-                    <Chk label="Kaçak kayıpları otomatik" value={inp.autoEmp} onChange={set("autoEmp")} />
+                    <Chk label="Kaçak kayıpları otomatik" {...bind("autoEmp")} />
                     {!inp.autoEmp && ( <>
-                      <Num label="Tank kaçak kaybı" unit="W" value={inp.Ptank} onChange={set("Ptank")} />
-                      <Num label="Buşing kaçak kaybı" unit="W" value={inp.Pbush} onChange={set("Pbush")} />
-                      <Num label="Uç bağlantı kaybı" unit="W" value={inp.Plead} onChange={set("Plead")} />
+                      <Num label="Tank kaçak kaybı" unit="W" {...bind("Ptank")} />
+                      <Num label="Buşing kaçak kaybı" unit="W" {...bind("Pbush")} />
+                      <Num label="Uç bağlantı kaybı" unit="W" {...bind("Plead")} />
                     </>)}
 
                     <SubHeader>Soğutma Donanımı</SubHeader>
                     {inp.cool === "fin" ? ( <>
-                      <Chk label="Dalga duvar genişliği otomatik" value={inp.finAuto} onChange={set("finAuto")} />
-                      {!inp.finAuto && <Num label="Dalga duvar genişliği" unit="mm" value={inp.finD} onChange={set("finD")} step={10} />}
-                      <Num label="Dalga adımı (pitch)" unit="mm" value={inp.finPitch} onChange={set("finPitch")} />
-                      <Num label="Sac kalınlığı" unit="mm" value={inp.finT} onChange={set("finT")} step={0.1} />
-                      <Sel label="Dalga sayısı hesap yöntemi" value={inp.finSizeMode} onChange={set("finSizeMode")}
+                      <Chk label="Dalga duvar genişliği otomatik" {...bind("finAuto")} />
+                      {!inp.finAuto && <Num label="Dalga duvar genişliği" unit="mm" {...bind("finD")} step={10} />}
+                      <Num label="Dalga adımı (pitch)" unit="mm" {...bind("finPitch")} />
+                      <Num label="Sac kalınlığı" unit="mm" {...bind("finT")} step={0.1} />
+                      <Sel label="Dalga sayısı hesap yöntemi" {...bind("finSizeMode")}
                            options={[{ v: "oran", t: "Kaplama oranı (eski/varsayılan)" }, { v: "olcu", t: "Ölçü bazlı (çerçeve payı)" }]}
                            note="'Ölçü bazlı' seçilirse Grad/finCap sayıları değişir — üretim sayfandaki gibi her kenar (kenar boyu−2×çerçeve)/pitch ile hesaplanır" />
                       {inp.finSizeMode === "olcu" ? (
-                        <Num label="Çerçeve payı" unit="mm" value={inp.finFrame} onChange={set("finFrame")} step={5} note="Panelin iki ucundaki fin içermeyen kenar payı (üretim sayfanda 80mm)" />
+                        <Num label="Çerçeve payı" unit="mm" {...bind("finFrame")} step={5} note="Panelin iki ucundaki fin içermeyen kenar payı (üretim sayfanda 80mm)" />
                       ) : (
-                        <Num label="Çevre kaplama oranı" unit="" value={inp.finCover} onChange={set("finCover")} step={0.01} />
+                        <Num label="Çevre kaplama oranı" unit="" {...bind("finCover")} step={0.01} />
                       )}
                     </> ) : ( <>
-                      <Num label="Radyatör panel gücü" unit="W" value={inp.radW} onChange={set("radW")} />
-                      <Num label="Konveksiyon katsayısı (KV)" unit="" value={inp.KV} onChange={set("KV")} step={0.01} />
-                      <Num label="Panel yağ hacmi" unit="L" value={inp.vRadPanel} onChange={set("vRadPanel")} step={0.01} />
-                      <Num label="Panel ağırlığı" unit="kg" value={inp.radKgPanel} onChange={set("radKgPanel")} step={0.01} />
+                      <Num label="Radyatör panel gücü" unit="W" {...bind("radW")} />
+                      <Num label="Konveksiyon katsayısı (KV)" unit="" {...bind("KV")} step={0.01} />
+                      <Num label="Panel yağ hacmi" unit="L" {...bind("vRadPanel")} step={0.01} />
+                      <Num label="Panel ağırlığı" unit="kg" {...bind("radKgPanel")} step={0.01} />
                     </>)}
-                    <Num label="YG soğutma kapama oranı" unit="" value={inp.coverHV} onChange={set("coverHV")} step={0.005} />
-                    <Num label="AG soğutma kapama oranı" unit="" value={inp.coverLV} onChange={set("coverLV")} step={0.005} />
+                    <Num label="YG soğutma kapama oranı" unit="" {...bind("coverHV")} step={0.005} />
+                    <Num label="AG soğutma kapama oranı" unit="" {...bind("coverLV")} step={0.005} />
                   </>
                 )}
 
                 {panel === "kademe" && (
                   <>
                     <SubHeader>Kademe (Tap) Ayarı</SubHeader>
-                    <Sel label="Kademe modu" value={inp.tapMode} onChange={set("tapMode")} options={[{ v: "step", t: "Adım (±%)" }, { v: "list", t: "Gerilim listesi" }]} />
+                    <Sel label="Kademe modu" {...bind("tapMode")} options={[{ v: "step", t: "Adım (±%)" }, { v: "list", t: "Gerilim listesi" }]} />
                     {inp.tapMode === "step" ? ( <>
-                      <Num label="Kademe adımı" unit="oran" value={inp.tapStep} onChange={set("tapStep")} step={0.001} />
-                      <Num label="Artı kademe sayısı" unit="" value={inp.tapsPlus} onChange={set("tapsPlus")} />
-                      <Num label="Eksi kademe sayısı" unit="" value={inp.tapsMinus} onChange={set("tapsMinus")} />
+                      <Num label="Kademe adımı" unit="oran" {...bind("tapStep")} step={0.001} />
+                      <Num label="Artı kademe sayısı" unit="" {...bind("tapsPlus")} />
+                      <Num label="Eksi kademe sayısı" unit="" {...bind("tapsMinus")} />
                     </> ) : (
-                      <Txt label="Gerilim listesi (V, virgülle)" value={inp.tapListStr} onChange={set("tapListStr")} />
+                      <Txt label="Gerilim listesi (V, virgülle)" {...bind("tapListStr")} />
                     )}
 
                     <SubHeader>Kısa Devre & Mekanik</SubHeader>
-                    <Num label="AG özdirenç override" unit="Ω·mm²/m" value={inp.lvRhoOverride} onChange={set("lvRhoOverride")} step={0.0001} note="0 = malzemeye göre otomatik" />
-                    <Num label="YG özdirenç override" unit="Ω·mm²/m" value={inp.hvRhoOverride} onChange={set("hvRhoOverride")} step={0.0001} note="0 = malzemeye göre otomatik" />
-                    <Num label="KD süresi (tSC)" unit="s" value={inp.tSC} onChange={set("tSC")} step={0.5} />
-                    <Num label="İzin verilen hoop gerilmesi" unit="kg/cm²" value={inp.sigmaMax} onChange={set("sigmaMax")} step={10} />
+                    <Num label="AG özdirenç override" unit="Ω·mm²/m" {...bind("lvRhoOverride")} step={0.0001} note="0 = malzemeye göre otomatik" />
+                    <Num label="YG özdirenç override" unit="Ω·mm²/m" {...bind("hvRhoOverride")} step={0.0001} note="0 = malzemeye göre otomatik" />
+                    <Num label="KD süresi (tSC)" unit="s" {...bind("tSC")} step={0.5} />
+                    <Num label="İzin verilen hoop gerilmesi" unit="kg/cm²" {...bind("sigmaMax")} step={10} />
 
                     <SubHeader>Akustik Model</SubHeader>
-                    <Num label="K1 (nüve sabiti)" unit="" value={inp.K1n} onChange={set("K1n")} />
-                    <Num label="K2 (B katsayısı)" unit="" value={inp.K2n} onChange={set("K2n")} />
-                    <Num label="K3 (nüve sabiti)" unit="" value={inp.K3n} onChange={set("K3n")} />
-                    <Num label="P1 (sargı sabiti)" unit="" value={inp.P1n} onChange={set("P1n")} />
-                    <Num label="P2 (güç katsayısı)" unit="" value={inp.P2n} onChange={set("P2n")} />
-                    <Num label="Lw→Lp farkı" unit="dB" value={inp.dLwLp} onChange={set("dLwLp")} />
-                    <Num label="Fan sayısı" unit="adet" value={inp.fanCount} onChange={set("fanCount")} note="0 = fansız (ONAN)" />
-                    <Num label="Tek fan ses gücü (LWAo)" unit="dB" value={inp.fanLwa0} onChange={set("fanLwa0")} note="Fan sayısı > 0 ise etkili" />
-                    <Num label="Güç faktörü (pf)" unit="" value={inp.pf} onChange={set("pf")} step={0.01} />
-                    <Sel label="Eddy dağılım modeli" value={inp.eddyModel} onChange={set("eddyModel")} options={[{ v: "ortalama", t: "Ortalama (1/3)" }, { v: "tam", t: "Tam (1)" }]} />
+                    <Num label="K1 (nüve sabiti)" unit="" {...bind("K1n")} />
+                    <Num label="K2 (B katsayısı)" unit="" {...bind("K2n")} />
+                    <Num label="K3 (nüve sabiti)" unit="" {...bind("K3n")} />
+                    <Num label="P1 (sargı sabiti)" unit="" {...bind("P1n")} />
+                    <Num label="P2 (güç katsayısı)" unit="" {...bind("P2n")} />
+                    <Num label="Lw→Lp farkı" unit="dB" {...bind("dLwLp")} />
+                    <Num label="Fan sayısı" unit="adet" {...bind("fanCount")} note="0 = fansız (ONAN)" />
+                    <Num label="Tek fan ses gücü (LWAo)" unit="dB" {...bind("fanLwa0")} note="Fan sayısı > 0 ise etkili" />
+                    <Num label="Güç faktörü (pf)" unit="" {...bind("pf")} step={0.01} />
+                    <Sel label="Eddy dağılım modeli" {...bind("eddyModel")} options={[{ v: "ortalama", t: "Ortalama (1/3)" }, { v: "tam", t: "Tam (1)" }]} />
                   </>
                 )}
 
                 {panel === "bara" && (
                   <>
                     <SubHeader>Bara (Bus Bar) Tanımı</SubHeader>
-                    <Chk label="Bara hesabını dahil et" value={inp.baraEnabled} onChange={set("baraEnabled")} note="Kapatırsan bara ile ilgili hiçbir hesap/uyarı yapılmaz" />
+                    <Chk label="Bara hesabını dahil et" {...bind("baraEnabled")} note="Kapatırsan bara ile ilgili hiçbir hesap/uyarı yapılmaz" />
                     {!inp.baraEnabled && (
                       <p className="text-[10px] mt-2 opacity-70" style={{ color: STEEL }}>
                         Bara hesabı kapalı — aşağıdaki alanlar ve çıktı panelindeki Bara kartı gizli.
                       </p>
                     )}
                     {inp.baraEnabled && ( <>
-                      <Sel label="Hangi sargı" value={inp.baraWinding} onChange={set("baraWinding")} options={[{ v: "lv", t: "AG" }, { v: "hv", t: "YG" }]} />
-                      <Sel label="Bara malzemesi" value={inp.baraMat} onChange={set("baraMat")} options={[{ v: "Cu", t: "Bakır" }, { v: "Al", t: "Alüminyum" }]} />
-                      <Num label="Bara genişliği (B)" unit="mm" value={inp.baraB} onChange={set("baraB")} />
-                      <Num label="Bara kalınlığı (T)" unit="mm" value={inp.baraT} onChange={set("baraT")} step={0.5} />
+                      <Sel label="Hangi sargı" {...bind("baraWinding")} options={[{ v: "lv", t: "AG" }, { v: "hv", t: "YG" }]} />
+                      <Sel label="Bara malzemesi" {...bind("baraMat")} options={[{ v: "Cu", t: "Bakır" }, { v: "Al", t: "Alüminyum" }]} />
+                      <Num label="Bara genişliği (B)" unit="mm" {...bind("baraB")} />
+                      <Num label="Bara kalınlığı (T)" unit="mm" {...bind("baraT")} step={0.5} />
                       <Sel label="Paralel bara sayısı" value={inp.baraN} onChange={(v) => set("baraN")(+v)} options={[1, 2, 3].map((n) => ({ v: n, t: `${n} adet/faz` }))} />
-                      <Num label="Anma akımı override" unit="A" value={inp.baraIOverride} onChange={set("baraIOverride")} note="0 = seçili sargının faz akımı" />
-                      <Num label="İzin verilen sıcaklık artışı" unit="K" value={inp.baraTheta} onChange={set("baraTheta")} note="0 = üst yağ sıcaklık artışı (dto)" />
-                      <Num label="İzin verilen akım yoğunluğu (J)" unit="A/mm²" value={inp.baraJ} onChange={set("baraJ")} step={0.1} note="0 = otomatik: yağ içi bara için Cu 3.5 / Al 2.8. Üreticinin bara tablosuna göre kalibre edebilirsin" />
-                      <Sel label="Soğutma tipi (k2)" value={inp.baraK2Mode} onChange={set("baraK2Mode")} options={[{ v: "nonvent", t: "Havalandırmasız" }, { v: "onan", t: "Doğal yağ (ONAN)" }, { v: "onaf", t: "Zorlanmış yağ (ONAF)" }]} />
-                      <Num label="Destek arası mesafe (l)" unit="mm" value={inp.baraL} onChange={set("baraL")} step={10} />
-                      <Num label="Faz merkez mesafesi (d)" unit="mm" value={inp.baraD} onChange={set("baraD")} step={10} />
+                      <Num label="Anma akımı override" unit="A" {...bind("baraIOverride")} note="0 = seçili sargının faz akımı" />
+                      <Num label="İzin verilen sıcaklık artışı" unit="K" {...bind("baraTheta")} note="0 = üst yağ sıcaklık artışı (dto)" />
+                      <Num label="İzin verilen akım yoğunluğu (J)" unit="A/mm²" {...bind("baraJ")} step={0.1} note="0 = otomatik: yağ içi bara için Cu 3.5 / Al 2.8. Üreticinin bara tablosuna göre kalibre edebilirsin" />
+                      <Sel label="Soğutma tipi (k2)" {...bind("baraK2Mode")} options={[{ v: "nonvent", t: "Havalandırmasız" }, { v: "onan", t: "Doğal yağ (ONAN)" }, { v: "onaf", t: "Zorlanmış yağ (ONAF)" }]} />
+                      <Num label="Destek arası mesafe (l)" unit="mm" {...bind("baraL")} step={10} />
+                      <Num label="Faz merkez mesafesi (d)" unit="mm" {...bind("baraD")} step={10} />
                       <p className="text-[10px] mt-3 opacity-70" style={{ color: STEEL }}>
                         Isıl dayanım, doğal frekans, kısa devre kuvveti ve eğilme gerilmesi standart bara
                         bağıntılarıyla hesaplanır. İzin verilen akım için kapalı form yerine yaklaşık bir akım
@@ -1360,7 +1465,13 @@ export default function TrafoTasarimStudyosu() {
                   Tüm garanti ve kısıtlar sağlanıyor
                 </div>
               )}
-              {!manual && <GettingStarted onLoadExample={() => setInp(buildExample())} />}
+              {!manual && !started && <GettingStarted onLoadExample={() => setInp(buildExample())} />}
+              {!manual && started && !ready && <InputErrors errors={errors} />}
+              {!manual && engineError && (
+                <div role="alert" className="p-3 rounded text-xs" style={{ background: "#FDF2F1", color: BAD, border: `1px solid ${BAD}` }}>
+                  {engineError} Girdileri kontrol edin veya örnek tasarımı yükleyin.
+                </div>
+              )}
 
               {manual && <DesignIdCard manual={manual} inp={inp} />}
               {manual && <ActiveOverrides manual={manual} inp={inp} />}
@@ -1471,8 +1582,8 @@ export default function TrafoTasarimStudyosu() {
                     <TR a="AG eddy kaybı (We2)" b={`${fmt(manual.We2, 0)} W`} />
                     <TR a="YG eddy kaybı (We1)" b={`${fmt(manual.We1, 0)} W`} />
                     <TR a="Dağınık kayıp (Pstray)" b={`${fmt(manual.Pstray, 0)} W`} />
-                    <TR a="Toplam yük kaybı (Pk)" b={`${fmt(manual.Pk, 0)} W`} tone={manual.Pk > inp.Pkg * 1.15 ? BAD : OK} />
-                    <TR a="Boşta kayıp (P0)" b={`${fmt(manual.P0, 0)} W`} tone={manual.P0 > inp.P0g * 1.15 ? BAD : OK} />
+                    <TR a="Toplam yük kaybı (Pk)" b={`${fmt(manual.Pk, 0)} W`} tone={manual.Pk > inp.Pkg * (1 + (inp.PkTol ?? 0.15)) ? BAD : OK} />
+                    <TR a="Boşta kayıp (P0)" b={`${fmt(manual.P0, 0)} W`} tone={manual.P0 > inp.P0g * (1 + (inp.P0Tol ?? 0.15)) ? BAD : OK} />
                     <TR a="Toplam kayıp (Pk+P0)" b={`${fmt(manual.Pk + manual.P0, 0)} W`} />
                   </SectionCard>
 
@@ -1526,7 +1637,7 @@ export default function TrafoTasarimStudyosu() {
                     {manual.noiseByLoad.map((n, i) => (
                       <TR key={i} a={`%${(n.k * 100).toFixed(0)} yük`} b={`${fmt(n.LwA, 1)}`} c={`${fmt(n.LpA, 1)}`} />
                     ))}
-                    <p className="text-[9px] mt-1" style={{ color: STEEL }}>LWA(sargı) = P1 + P2·log(kVA) + 40·log(I/Ir) — yük arttıkça sargı sesi belirgin artar (katsayı 40 olduğu için %125 yükte ~+3.9 dB).</p>
+                    <tr><td colSpan={3} className="text-[9px] pt-1" style={{ color: STEEL }}>LWA(sargı) = P1 + P2·log(kVA) + 40·log(I/Ir) — yük arttıkça sargı sesi belirgin artar (katsayı 40 olduğu için %125 yükte ~+3.9 dB).</td></tr>
                   </SectionCard>
 
                   <SectionCard title="Verim Tablosu (pf sabit)">
@@ -1600,14 +1711,31 @@ export default function TrafoTasarimStudyosu() {
                 değiştirilerek garanti değerlerini sağlayan en düşük maliyetli tasarım aranır.
                 Nüve/bobin şekli (yuvarlak/oval) ve AG/YG malzemesi mevcut girdilerden sabit alınır.
               </p>
+              {!ready && (
+                <p className="text-xs mb-2" style={{ color: BAD }}>
+                  Optimizasyon için önce Tasarım Stüdyosu'ndaki eksik/geçersiz girdileri düzeltin ({Object.keys(errors).length} alan).
+                </p>
+              )}
               <button
-                onClick={running ? () => { cancelRef.current = true; } : runOptimize}
-                className="px-4 py-2 rounded text-white text-xs font-bold w-full transition-colors"
+                type="button"
+                disabled={!ready && !running}
+                onClick={running ? cancelOptimize : runOptimize}
+                className="px-4 py-2 rounded text-white text-xs font-bold w-full transition-colors disabled:opacity-40"
                 style={{ background: running ? BAD : OK }}
               >
-                {running ? `İptal Ediliyor... / Aranıyor (%${prog.toFixed(0)})` : "Optimizasyonu Başlat"}
+                {running ? `Aranıyor (%${prog.toFixed(0)}) — iptal etmek için tıklayın` : "Optimizasyonu Başlat"}
               </button>
+              {running && (
+                <div className="h-1.5 mt-2 rounded overflow-hidden" style={{ background: LINE }} role="progressbar" aria-valuenow={Math.round(prog)} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full" style={{ width: `${prog}%`, background: OK }} />
+                </div>
+              )}
             </div>
+            {optStale && (
+              <div role="status" className="p-2 rounded text-xs" style={{ background: "#FFF8E6", border: `1px solid ${LINE}` }}>
+                Girdiler bu optimizasyondan sonra değişti; sonuçlar eski girdilere göredir. Güncel sonuç için optimizasyonu yeniden çalıştırın.
+              </div>
+            )}
             {optOut && (
               <div className="p-4 border rounded" style={{ borderColor: LINE, background: CARD }}>
                 <p className="text-sm font-bold mb-2">Sonuçlar ({optOut.totalFound} uygun tasarım bulundu)</p>
@@ -1630,7 +1758,7 @@ export default function TrafoTasarimStudyosu() {
                           <span>Pk: {item.res.Pk.toFixed(0)} W</span>
                           <span>Uk: %{item.res.Z.toFixed(2)}</span>
                           <span>B: {item.res.B.toFixed(3)} T</span>
-                          <span>Ağırlık: {(item.res.Gfe + item.res.Gcu + item.res.Gtank + item.res.Goil).toFixed(0)} kg</span>
+                          <span>Ağırlık: {(item.res.Gfe + item.res.Gcu + item.res.Gtank + item.res.Goil + (item.res.Grad || 0)).toFixed(0)} kg</span>
                         </div>
                       </button>
                     ))}

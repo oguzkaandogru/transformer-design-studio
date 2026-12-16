@@ -7,3 +7,5 @@ export * from "./cost.js";
 export * from "./preDesign.js";
 export * from "./defaults.js";
 export * from "./optimize.js";
+export * from "./validate.js";
+export * from "./project.js";
