@@ -19,8 +19,10 @@ const CORE_MATS = {
   "M5 · 0.30 CGO": { t: 0.30, w: { 1.5: 0.99, 1.6: 1.21, 1.7: 1.51 }, va: 1.9, kbf: 1.18 },
   "Özel (elle gir)": null,
 };
+/* Yalnızca tablonun KENDİ anahtarları ("toString" gibi prototip adları değil) */
+const coreMatOf = (key) => (typeof key === "string" && Object.prototype.hasOwnProperty.call(CORE_MATS, key) ? CORE_MATS[key] : null);
 function coreLossAtB(matKey, B) {
-  const m = CORE_MATS[matKey];
+  const m = coreMatOf(matKey);
   if (!m) return null;
   const b = Math.min(Math.max(B, 1.4), 1.8);
   if (b <= 1.5) return m.w[1.5] * (b / 1.5) ** 2;
@@ -58,4 +60,4 @@ const RHO75 = { Cu: 0.02135, Al: 0.0344 };
 const DENS = { Cu: 8.89, Al: 2.70 };
 const matLabel = (m) => (m === "Cu" ? "Bakır" : "Alüminyum");
 
-export { STEP_FACTORS, mround, ceilTo, CORE_MATS, coreLossAtB, OILS, RHO75, DENS, matLabel };
+export { coreMatOf, STEP_FACTORS, mround, ceilTo, CORE_MATS, coreLossAtB, OILS, RHO75, DENS, matLabel };

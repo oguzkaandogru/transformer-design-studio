@@ -1,6 +1,6 @@
 /* Ana hesap motoru: tek bir tasarım girdisinden tüm sonuçlar.
  * Trafo Tasarım Stüdyosu — hesap motoru. Arayüz kodu içermez. */
-import { STEP_FACTORS, ceilTo, CORE_MATS, coreLossAtB, OILS, RHO75, DENS } from "./materials.js";
+import { STEP_FACTORS, ceilTo, coreMatOf, coreLossAtB, OILS, RHO75, DENS } from "./materials.js";
 import { autoClearances, autoEmpirical } from "./auto.js";
 import { coreSection, windingBuild } from "./geometry.js";
 
@@ -24,7 +24,7 @@ function computeDesign(inp) {
 
   const rhoLV = inp.lvRhoOverride > 0 ? inp.lvRhoOverride : RHO75[lvMat];
   const rhoHV = inp.hvRhoOverride > 0 ? inp.hvRhoOverride : RHO75[hvMat];
-  const ksf = CORE_MATS[coreMat] ? (CORE_MATS[coreMat].t <= 0.23 ? 0.965 : 0.97) : inp.ksf;
+  const ksf = coreMatOf(coreMat) ? (coreMatOf(coreMat).t <= 0.23 ? 0.965 : 0.97) : inp.ksf;
 
   const aCoreLV = g_("aCoreLV"), gHVLV = g_("gHVLV"), cpp = g_("cpp"), cy = g_("cy"),
         edge = g_("edge"), cts = g_("cts"), ctl = g_("ctl"), hE = g_("hE"),
@@ -74,7 +74,7 @@ function computeDesign(inp) {
   // Sac kalınlığı ve birleşim tipi kesit alanına da girer (laminasyon sayısı
   // yuvarlaması) — bkz. coreSection notu. Aynı değerler daha aşağıda r.lamT /
   // r.stepLap için tekrar kullanılır.
-  const lamT = CORE_MATS[coreMat]?.t ?? (inp.lamTManual > 0 ? inp.lamTManual : 0);
+  const lamT = coreMatOf(coreMat)?.t ?? (inp.lamTManual > 0 ? inp.lamTManual : 0);
   const stepLap = (inp.stepLapJoint || "steplap") !== "normal";
   // Kademe genişlikleri elle girilebilir: üretimde kullanılan gerçek (kalıp
   // setine göre yuvarlanmış) genişlikler, formülden türeyen 10mm'lik
@@ -324,9 +324,9 @@ function computeDesign(inp) {
   r.Rpct = r.Pk / (10 * S);
   r.Z = Math.sqrt(r.X ** 2 + r.Rpct ** 2);
 
-  const wSp = CORE_MATS[coreMat] ? coreLossAtB(coreMat, r.B) : wSpManual;
-  const VAsp = CORE_MATS[coreMat] ? CORE_MATS[coreMat].va : VAspManual;
-  const kbfUsed = CORE_MATS[coreMat]?.kbf ?? kbf;
+  const wSp = coreMatOf(coreMat) ? coreLossAtB(coreMat, r.B) : wSpManual;
+  const VAsp = coreMatOf(coreMat) ? coreMatOf(coreMat).va : VAspManual;
+  const kbfUsed = coreMatOf(coreMat)?.kbf ?? kbf;
 
   r.wSpUsed = wSp; r.lamT = lamT > 0 ? lamT : null;
   r.stepWidthsManualOn = useManualWidths;
@@ -404,7 +404,7 @@ function computeDesign(inp) {
   r.g1 = 0.075 * ((r.P1R + r.We1) / Ac1) ** 0.75;
   r.g2 = 0.095 * ((r.P2R + r.We2) / Ac2) ** 0.75;
 
-  const oil = OILS[oilType] || OILS["Mineral yağ (genel, IEC 60296)"];
+  const oil = (typeof oilType === "string" && Object.prototype.hasOwnProperty.call(OILS, oilType) ? OILS[oilType] : null) || OILS["Mineral yağ (genel, IEC 60296)"];
   r.oilInfo = oil;
   const Ptot = r.Pk + r.P0;
   const thM = dto - 2;
@@ -465,7 +465,7 @@ function computeDesign(inp) {
     // T2 = Ta(maks) + 0.8·Δθyağ;  ΔV = α·Voil·(T2 − Tdolum)
     const dV = oil.alpha * r.Voil * (ta + 0.8 * dto - tFill);
     // Yağ genleşmesi gaz hacmini tamamen tüketiyorsa basınç sınırsızdır.
-    r.P2abs = V1g - dV > 0 ? ((1 * V1g) / (273 + tFill)) * ((273 + ta + dto) / (V1g - dV)) : Infinity;
+    r.P2abs = Number.isNaN(V1g - dV) ? NaN : V1g - dV > 0 ? ((1 * V1g) / (273 + tFill)) * ((273 + ta + dto) / (V1g - dV)) : Infinity;
     r.dP = r.P2abs - 1;
   } else if (exp === "depo") {
     const dV = oil.alpha * r.Voil * (ta + dto - tminAmb);
@@ -515,6 +515,7 @@ function computeDesign(inp) {
   const scT = (J, kSC, mat) => {
     const den = kSC / (J * J * tSC) - 1;
     const c = mat === "Cu" ? 235 : 225;
+    if (Number.isNaN(den)) return NaN;
     return den > 0 ? th0 + (2 * (th0 + c)) / den : Infinity;
   };
 
@@ -694,6 +695,8 @@ function computeDesign(inp) {
     "AG gradyanı": r.g2, "YG gradyanı": r.g1,
     "Nüve ağırlığı": r.Gfe, "AG iletken ağırlığı": r.Gcu2, "YG iletken ağırlığı": r.Gcu1,
     "Yağ ağırlığı": r.Goil, "Kazan ağırlığı": r.Gtank,
+    "AG hoop gerilmesi": r.hoop2, "YG hoop gerilmesi": r.hoop1,
+    "Soğutucu ağırlığı": r.Grad, "Oran hatası": r.maxRatioErr, "Gradyan sınırı": r.gLimit,
   };
   if (cool === "fin") mustBeFinite["Dalga duvar kapasitesi"] = r.finCap;
   if (Number.isNaN(r.th2)) mustBeFinite["AG KD sıcaklığı"] = r.th2;

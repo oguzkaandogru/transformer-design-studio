@@ -8,8 +8,9 @@
  * Açarken bilinmeyen anahtarlar atılır, eksik anahtarlar boş formdaki
  * değerle tamamlanır; böylece eski sürümde kaydedilmiş bir dosya, yeni
  * sürümde eklenen alanlarla da açılabilir. */
-import { BLANK } from "./defaults.js";
-import { PRICE_DEFAULTS } from "./cost.js";
+import { BLANK, DEFAULTS, BLANK_KEYS } from "./defaults.js";
+import { PRICE_DEFAULTS, CURRENCIES } from "./cost.js";
+import { CORE_MATS, OILS } from "./materials.js";
 
 export const PROJECT_APP = "transformer-design-studio";
 export const PROJECT_SCHEMA = 1;
@@ -18,23 +19,49 @@ export function serializeProject(inp, prices, now = new Date()) {
   return JSON.stringify({ app: PROJECT_APP, schema: PROJECT_SCHEMA, savedAt: now.toISOString(), inp, prices }, null, 2);
 }
 
-const sameKind = (a, b) => typeof a === typeof b || a === "" || b === "";
+export const MAX_PROJECT_BYTES = 2 * 1024 * 1024;
 
-function mergeKnown(base, incoming) {
+/* Seçim alanlarının izin verilen değerleri. Prototip adları ("toString" vb.)
+ * yalnızca tablonun kendi anahtarlarına bakıldığı için geçemez. */
+const own = (o) => Object.keys(o);
+const ENUMS = {
+  group: ["Dyn11", "Dyn5"], lvType: ["rect", "foil", "round"], hvType: ["rect", "round"],
+  coreMat: own(CORE_MATS), oilType: own(OILS), cool: ["fin", "rad"], exp: ["depo", "gaz", "duvar"],
+  lvMat: ["Al", "Cu"], hvMat: ["Al", "Cu"], baraMat: ["Cu", "Al"], ovalYerlesim: ["genis", "dar"],
+  coreShape: ["round", "oval"], coreSym: ["sim", "asim"], stepLapJoint: ["steplap", "normal"],
+  finSizeMode: ["oran", "olcu"], tapMode: ["step", "list"], eddyModel: ["ortalama", "tam", "kitap"],
+  baraWinding: ["lv", "hv"], baraK2Mode: ["nonvent", "onan", "onaf"],
+};
+const BLANKABLE = new Set(BLANK_KEYS);
+
+/* Bir alanın türü, motorun DEFAULTS değerinin türüne göre denetlenir. */
+function acceptInput(k, v) {
+  const d = DEFAULTS[k];
+  if (ENUMS[k]) return typeof v === "string" && ENUMS[k].includes(v);
+  if (typeof d === "number") return (typeof v === "number" && Number.isFinite(v)) || (v === "" && BLANKABLE.has(k));
+  if (typeof d === "boolean") return typeof v === "boolean";
+  if (typeof d === "string") return typeof v === "string" && v.length <= 2000;
+  return false;
+}
+function acceptPrice(k, v) {
+  if (k === "cur") return typeof v === "string" && CURRENCIES.includes(v);
+  return typeof v === "number" && Number.isFinite(v) && v >= 0;
+}
+
+function mergeKnown(base, incoming, accept) {
   const out = { ...base };
-  if (!incoming || typeof incoming !== "object") return out;
+  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return out;
   for (const k of Object.keys(base)) {
-    if (!(k in incoming)) continue;
-    const v = incoming[k];
-    if (v === null || typeof v === "object") continue;
-    if (!sameKind(v, base[k]) && !(typeof v === "number" && base[k] === "")) continue;
-    out[k] = v;
+    if (!Object.prototype.hasOwnProperty.call(incoming, k)) continue;
+    if (accept(k, incoming[k])) out[k] = incoming[k];
   }
   return out;
 }
 
 /* Metni çözer. Başarılıysa { inp, prices, savedAt }, değilse { error } döner. */
 export function parseProject(text) {
+  if (typeof text !== "string") return { error: "Dosya okunamadı." };
+  if (text.length > MAX_PROJECT_BYTES) return { error: "Dosya çok büyük (en fazla 2 MB)." };
   let obj;
   try {
     obj = JSON.parse(text);
@@ -42,11 +69,12 @@ export function parseProject(text) {
     return { error: "Dosya okunamadı: geçerli bir JSON değil." };
   }
   if (!obj || obj.app !== PROJECT_APP) return { error: "Bu dosya bir Trafo Tasarım Stüdyosu projesi değil." };
-  if (typeof obj.schema !== "number" || obj.schema > PROJECT_SCHEMA)
+  if (!Number.isInteger(obj.schema) || obj.schema < 1) return { error: "Proje dosyasının sürüm bilgisi geçersiz." };
+  if (obj.schema > PROJECT_SCHEMA)
     return { error: "Bu proje daha yeni bir sürümle kaydedilmiş; uygulamayı güncelleyin." };
   return {
-    inp: mergeKnown(BLANK, obj.inp),
-    prices: mergeKnown(PRICE_DEFAULTS, obj.prices),
+    inp: mergeKnown(BLANK, obj.inp, acceptInput),
+    prices: mergeKnown(PRICE_DEFAULTS, obj.prices, acceptPrice),
     savedAt: typeof obj.savedAt === "string" ? obj.savedAt : null,
   };
 }

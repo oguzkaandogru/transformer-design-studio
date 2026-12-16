@@ -29,3 +29,26 @@ describe("girdi doğrulaması", () => {
     expect(failing.map(([k, i]) => [k, E.validateInputs(i)])).toEqual([]);
   });
 });
+
+describe("girdi doğrulaması — ikinci inceleme bulguları", () => {
+  const ex = E.buildExample();
+  it("boşaltılan ortam sıcaklığı / kademe sayısı yakalanır (metin birleştirme hatası)", () => {
+    expect(E.validateInputs({ ...ex, ta: "" }).ta).toBeTruthy();
+    expect(E.validateInputs({ ...ex, tapsPlus: "" }).tapsPlus).toBeTruthy();
+  });
+  it("elle açıklık modunda boş açıklıklar yakalanır", () => {
+    const e = E.validateInputs({ ...ex, autoGeom: false, cy: "", hG: "" });
+    expect(e.cy).toBeTruthy();
+    expect(e.hG).toBeTruthy();
+  });
+  it("boolean değer sayı yerine kabul edilmez", () => {
+    expect(E.validateInputs({ ...ex, S: true }).S).toBeTruthy();
+  });
+  it("folyo AG'de görünmeyen paralel sayısı engel olmaz", () => {
+    expect(E.validateInputs({ ...ex, lvType: "foil", lvFoilT: 1.2, lvPar: "" }).lvPar).toBeUndefined();
+  });
+  it("oranlar 0–1, güç faktörü 0–1", () => {
+    expect(E.validateInputs({ ...ex, coverHV: 0 }).coverHV).toBeTruthy();
+    expect(E.validateInputs({ ...ex, pf: 1.2 }).pf).toBeTruthy();
+  });
+});

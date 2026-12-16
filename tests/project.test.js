@@ -29,3 +29,26 @@ describe("proje dosyası", () => {
     expect(E.projectFileName(E.BLANK)).toBe("trafo-yeni.json");
   });
 });
+
+describe("proje dosyası — güvenlik", () => {
+  const wrap = (inp, prices = {}, schema = 1) => JSON.stringify({ app: E.PROJECT_APP, schema, inp, prices });
+  it("prototip adları ve bilinmeyen seçimler reddedilir", () => {
+    const p = E.parseProject(wrap({ coreMat: "toString", oilType: "constructor", cool: "fan" }));
+    expect(p.inp.coreMat).toBe(E.BLANK.coreMat);
+    expect(p.inp.oilType).toBe(E.BLANK.oilType);
+    expect(p.inp.cool).toBe(E.BLANK.cool);
+    expect(() => E.computeDesign({ ...E.buildExample(), coreMat: "toString" })).not.toThrow();
+  });
+  it("sayısal alanlara boolean / metin yazılamaz, fiyatlar negatif olamaz", () => {
+    const p = E.parseProject(wrap({ S: true, U1: "30000", lvMat: "" }, { fe: -1, cu: "", cur: "¥" }));
+    expect(p.inp.S).toBe(E.BLANK.S);
+    expect(p.inp.U1).toBe(E.BLANK.U1);
+    expect(p.inp.lvMat).toBe(E.BLANK.lvMat);
+    expect(p.prices).toEqual(E.PRICE_DEFAULTS);
+  });
+  it("geçersiz şema ve çok büyük dosya reddedilir", () => {
+    expect(E.parseProject(wrap({}, {}, 0)).error).toBeTruthy();
+    expect(E.parseProject(wrap({}, {}, 0.5)).error).toBeTruthy();
+    expect(E.parseProject(" ".repeat(E.MAX_PROJECT_BYTES + 1)).error).toMatch(/büyük/);
+  });
+});

@@ -835,7 +835,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                 <th className="py-1 pr-2 text-left font-semibold">Kalem</th>
                 <th className="py-1 px-2 text-right font-semibold">Ağırlık (kg)</th>
                 <th className="py-1 px-2 text-right font-semibold">Birim Fiyat ({cur}/kg)</th>
-                <th className="py-1 pl-2 text-right font-semibold">Tutar ($)</th>
+                <th className="py-1 pl-2 text-right font-semibold">Tutar ({cur})</th>
               </tr>
             </thead>
             <tbody>

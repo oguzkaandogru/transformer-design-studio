@@ -1,6 +1,6 @@
 /* İsterlerden ön tasarım önerisi.
  * Trafo Tasarım Stüdyosu — hesap motoru. Arayüz kodu içermez. */
-import { mround, CORE_MATS } from "./materials.js";
+import { mround, coreMatOf } from "./materials.js";
 import { coreSection } from "./geometry.js";
 import { computeDesign } from "./computeDesign.js";
 
@@ -25,7 +25,7 @@ function suggestPreDesign(inp) {
   const JsAl = inp.JsAl > 0 ? inp.JsAl : 2.3;
   const JsCu = inp.JsCu > 0 ? inp.JsCu : 4.3;
   const V2ph = U2 / Math.sqrt(3);
-  const ksf = CORE_MATS[coreMat] ? (CORE_MATS[coreMat].t <= 0.23 ? 0.965 : 0.97) : (inp.ksf || 0.97);
+  const ksf = coreMatOf(coreMat) ? (coreMatOf(coreMat).t <= 0.23 ? 0.965 : 0.97) : (inp.ksf || 0.97);
   const stepLap = (stepLapJoint || "steplap") !== "normal";
   const csOpts = { stepLap, stepLapN: stepLapN || 5, stepLapSheets: stepLapSheets || 1 };
 

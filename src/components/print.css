@@ -70,15 +70,13 @@
     visibility: visible !important;
   }
 
-  .print-report .no-print {
+  .no-print {
     display: none !important;
   }
 
-  /* Tabloların ve rapor bölümlerinin sayfa ortasında bölünmesini önle */
-  .print-report section,
-  .print-report .print-section,
-  .print-report .print-keep,
-  .print-report table,
+  /* Satırlar ve dipnot bölünmez; uzun bölüm ve tablolar sayfalar arasında
+     bölünebilir (aksi halde uzun bir kademe tablosu kırpılabilir veya
+     ardında boş sayfa bırakabilir). Başlık satırı her sayfada tekrarlanır. */
   .print-report tr,
   .print-report footer {
     break-inside: avoid;

@@ -3,7 +3,7 @@ import {
   mround, CORE_MATS, OILS, matLabel, computeDesign, matPriceKey, materialCost, buildExample,
   suggestPreDesign, PRICE_DEFAULTS, BLANK,
   validateInputs, validatePreDesign, runGridSearch, CURRENCIES,
-  serializeProject, parseProject, projectFileName,
+  serializeProject, parseProject, projectFileName, MAX_PROJECT_BYTES,
 } from "./engine/index.js";
 import FullReport from "./components/FullReport.jsx";
 /*
@@ -832,7 +832,8 @@ export default function TrafoTasarimStudyosu() {
   const [panel, setPanel] = useState("ister");
   const [inp, setInp] = useState(() => (restored ? restored.inp : { ...BLANK }));
   const [prices, setPrices] = useState(() => (restored ? restored.prices : { ...PRICE_DEFAULTS }));
-  const [notice, setNotice] = useState(restored ? "Son çalışmanız geri yüklendi." : null);
+  const isStarted = (o) => ["S", "U1", "U2", "d", "T2"].some((k) => o[k] !== "" && o[k] != null);
+  const [notice, setNotice] = useState(restored && isStarted(restored.inp) ? "Son çalışmanız geri yüklendi." : null);
   const [reportPreview, setReportPreview] = useState(false);
 
   const [running, setRunning] = useState(false);
@@ -849,16 +850,19 @@ export default function TrafoTasarimStudyosu() {
   const preErrors = useMemo(() => validatePreDesign(inp), [inp]);
   // Alan hataları, kullanıcı bir transformatör tanımlamaya başladıktan sonra gösterilir
   // (boş form ilk açıldığında her alanın kırmızı görünmemesi için).
-  const started = ["S", "U1", "U2", "d", "T2"].some((k) => inp[k] !== "" && inp[k] != null);
+  const started = isStarted(inp);
   const bind = (k) => ({ value: inp[k], onChange: set(k), error: started ? errors[k] : undefined });
 
   // Otomatik kayıt (yazmayı seyreltmek için kısa gecikmeyle)
   useEffect(() => {
     const t = setTimeout(() => {
-      try { localStorage.setItem(AUTOSAVE_KEY, serializeProject(inp, prices)); } catch { /* kota / gizli mod */ }
+      try {
+        if (started) localStorage.setItem(AUTOSAVE_KEY, serializeProject(inp, prices));
+        else localStorage.removeItem(AUTOSAVE_KEY);
+      } catch { /* kota / gizli mod */ }
     }, 400);
     return () => clearTimeout(t);
-  }, [inp, prices]);
+  }, [inp, prices, started]);
 
   useEffect(() => {
     if (!notice) return;
@@ -877,15 +881,24 @@ export default function TrafoTasarimStudyosu() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setNotice("Proje dosyası indirildi.");
   };
+  const stopWorker = () => {
+    if (workerRef.current) { workerRef.current.terminate(); workerRef.current = null; }
+    setRunning(false);
+  };
   const openProject = async (file) => {
     if (!file) return;
-    const p = parseProject(await file.text());
+    if (file.size > MAX_PROJECT_BYTES) { setNotice("Dosya çok büyük (en fazla 2 MB)."); return; }
+    let text;
+    try { text = await file.text(); } catch { setNotice("Dosya okunamadı."); return; }
+    const p = parseProject(text);
     if (p.error) { setNotice(p.error); return; }
+    stopWorker();
     setInp(p.inp); setPrices(p.prices); setOptOut(null);
     setNotice(`"${file.name}" açıldı.`);
   };
   const newProject = () => {
     if (!window.confirm("Mevcut girdiler temizlensin mi? Kaydetmediğiniz değişiklikler kaybolur.")) return;
+    stopWorker();
     setInp({ ...BLANK }); setPrices({ ...PRICE_DEFAULTS }); setOptOut(null);
   };
 
@@ -971,20 +984,21 @@ export default function TrafoTasarimStudyosu() {
     if (!ready) return;
     setRunning(true); setProg(0); setOptOut(null);
     const snapshot = { ...inp };
+    const priceSnap = { ...prices };
     const finish = (out) => { setOptOut(out); setRunning(false); setProg(100); workerRef.current = null; };
     let w = null;
     try {
       w = new Worker(new URL("./engine/optimize.worker.js", import.meta.url), { type: "module" });
     } catch { w = null; }
     if (!w) {
-      setTimeout(() => finish(runGridSearch(snapshot, prices)), 0);
+      setTimeout(() => finish({ ...runGridSearch(snapshot, prices), prices: priceSnap }), 0);
       return;
     }
     workerRef.current = w;
     w.onmessage = (ev) => {
       const m = ev.data;
       if (m.type === "progress") setProg(m.value);
-      else if (m.type === "done") { finish({ ...m.out, inp: snapshot }); w.terminate(); }
+      else if (m.type === "done") { finish({ ...m.out, inp: snapshot, prices: priceSnap }); w.terminate(); }
       else if (m.type === "error") { setNotice("Optimizasyon hatası: " + m.message); setRunning(false); w.terminate(); workerRef.current = null; }
     };
     w.onerror = () => { setNotice("Optimizasyon başlatılamadı."); setRunning(false); w.terminate(); workerRef.current = null; };
@@ -998,7 +1012,9 @@ export default function TrafoTasarimStudyosu() {
   };
 
   // Optimizasyondan sonra girdiler değiştiyse sonuç bayattır
-  const optStale = !!(optOut && optOut.inp && JSON.stringify({ ...optOut.inp, d: 0, T2: 0 }) !== JSON.stringify({ ...inp, d: 0, T2: 0 }));
+  const optStale = !!(optOut && optOut.inp && (
+    JSON.stringify({ ...optOut.inp, d: 0, T2: 0 }) !== JSON.stringify({ ...inp, d: 0, T2: 0 }) ||
+    (optOut.prices && JSON.stringify(optOut.prices) !== JSON.stringify(prices))));
 
   const loadToManual = (item) => {
     if (item) {
@@ -1077,7 +1093,13 @@ export default function TrafoTasarimStudyosu() {
                     <Num label="Pk toleransı" unit="oran" {...bind("PkTol")} step={0.01} />
                     <Num label="Uk garantisi" unit="%" {...bind("Zg")} step={0.1} />
                     <Num label="Uk toleransı" unit="oran" {...bind("Ztol")} step={0.01} />
-                    <Num label="Ses basıncı garantisi" unit="dB" {...bind("LPAg")} note="0 girilirse denetlenmez" />
+                    <Num label="Ses basıncı garantisi" unit="dB" {...bind("LPAg")} note="0 girilirse denetlenmez; girilirse aşılması ihlaldir" />
+                    <Chk label="IEC 60076-1 toleransları" {...bind("iecTol")} note="Açıkken: toplam kayıp en fazla +%10; Uk ≥ %10 için tolerans ±%7.5 ile sınırlanır; oran toleransı %0.5 veya Uk/10 (hangisi küçükse). Kapatılırsa yalnızca yukarıda girilen toleranslar uygulanır." />
+                    {manual && manual.ZtolUsed != null && manual.ZtolUsed < (Number(inp.Ztol) || 0) && (
+                      <p className="text-[10px] mt-0.5" style={{ color: STEEL }}>
+                        IEC kuralı nedeniyle Uk toleransı ±%{(manual.ZtolUsed * 100).toFixed(1)} olarak uygulanıyor.
+                      </p>
+                    )}
 
                     <SubHeader>Tip Seçimleri</SubHeader>
                     <Sel label="AG iletken tipi" {...bind("lvType")} options={[{ v: "rect", t: "Yassı" }, { v: "foil", t: "Folyo" }, { v: "round", t: "Emaye" }]} />
