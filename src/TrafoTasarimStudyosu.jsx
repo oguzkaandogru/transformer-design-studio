@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useCallback, useEffect } from "react"
 import {
   mround, CORE_MATS, OILS, matLabel, computeDesign, matPriceKey, materialCost, buildExample,
   suggestPreDesign, PRICE_DEFAULTS, BLANK,
-  validateInputs, validatePreDesign, runGridSearch,
+  validateInputs, validatePreDesign, runGridSearch, CURRENCIES,
   serializeProject, parseProject, projectFileName,
 } from "./engine/index.js";
 import FullReport from "./components/FullReport.jsx";
@@ -843,6 +843,7 @@ export default function TrafoTasarimStudyosu() {
 
   const set = (k) => (v) => setInp((s) => ({ ...s, [k]: v }));
   const setP = (k) => (v) => setPrices((s) => ({ ...s, [k]: v }));
+  const cur = prices.cur || "$";
 
   const errors = useMemo(() => validateInputs(inp), [inp]);
   const preErrors = useMemo(() => validatePreDesign(inp), [inp]);
@@ -1415,12 +1416,13 @@ export default function TrafoTasarimStudyosu() {
                 {panel === "fiyat" && (
                   <>
                     <SubHeader>Malzeme Birim Fiyatları</SubHeader>
-                    <Num label="CRGO çekirdek" unit="$/kg" value={prices.fe} onChange={setP("fe")} step={0.1} />
-                    <Num label="Alüminyum iletken" unit="$/kg" value={prices.al} onChange={setP("al")} step={0.1} />
-                    <Num label="Bakır iletken" unit="$/kg" value={prices.cu} onChange={setP("cu")} step={0.1} />
-                    <Num label="Trafo yağı" unit="$/kg" value={prices.oil} onChange={setP("oil")} step={0.05} />
-                    <Num label="Tank çeliği" unit="$/kg" value={prices.steel} onChange={setP("steel")} step={0.1} />
-                    <Num label="Radyatör/kanat" unit="$/kg" value={prices.rad} onChange={setP("rad")} step={0.1} />
+                    <Sel label="Para birimi" value={cur} onChange={setP("cur")} options={CURRENCIES.map((c) => ({ v: c, t: c }))} note="Yalnızca gösterim; birim fiyatları bu para biriminde girin" />
+                    <Num label="CRGO çekirdek" unit={`${cur}/kg`} value={prices.fe} onChange={setP("fe")} step={0.1} />
+                    <Num label="Alüminyum iletken" unit={`${cur}/kg`} value={prices.al} onChange={setP("al")} step={0.1} />
+                    <Num label="Bakır iletken" unit={`${cur}/kg`} value={prices.cu} onChange={setP("cu")} step={0.1} />
+                    <Num label="Trafo yağı" unit={`${cur}/kg`} value={prices.oil} onChange={setP("oil")} step={0.05} />
+                    <Num label="Tank çeliği" unit={`${cur}/kg`} value={prices.steel} onChange={setP("steel")} step={0.1} />
+                    <Num label="Radyatör/kanat" unit={`${cur}/kg`} value={prices.rad} onChange={setP("rad")} step={0.1} />
                   </>
                 )}
               </div>
@@ -1434,7 +1436,20 @@ export default function TrafoTasarimStudyosu() {
                 onMouseDown={startDrag}
                 onTouchStart={startDrag}
                 onDoubleClick={() => setLeftW(LEFT_DEF)}
-                title="Sürükleyerek panel genişliğini ayarlayın (çift tıklama: varsayılan)"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Girdi paneli genişliği"
+                aria-valuemin={LEFT_MIN}
+                aria-valuemax={LEFT_MAX}
+                aria-valuenow={leftW}
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  const step = e.shiftKey ? 60 : 20;
+                  if (e.key === "ArrowLeft") { e.preventDefault(); setLeftW((w) => Math.max(LEFT_MIN, w - step)); }
+                  else if (e.key === "ArrowRight") { e.preventDefault(); setLeftW((w) => Math.min(LEFT_MAX, w + step)); }
+                  else if (e.key === "Home") { e.preventDefault(); setLeftW(LEFT_DEF); }
+                }}
+                title="Sürükleyerek veya ←/→ tuşlarıyla panel genişliğini ayarlayın (çift tıklama / Home: varsayılan)"
                 className="rounded"
                 style={{
                   position: "sticky", top: "1rem", height: "calc(100vh - 2rem)",
@@ -1485,7 +1500,7 @@ export default function TrafoTasarimStudyosu() {
                   <p className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: COPPER }}>Özet</p>
                   <table className="w-full text-xs">
                     <tbody>
-                      <TR a="Toplam malzeme maliyeti" b={manualCost != null ? `$${manualCost.toFixed(2)}` : "–"} tone={COPPER} />
+                      <TR a="Toplam malzeme maliyeti" b={manualCost != null ? `${cur}${manualCost.toFixed(2)}` : "–"} tone={COPPER} />
                       <TR a="Aktif kısım ağırlığı (nüve+iletken)" b={manual ? `${(manual.Gfe + manual.Gcu).toFixed(0)} kg` : "–"} />
                       <TR a="Toplam trafo ağırlığı" b={manual ? `${(manual.Gfe + manual.Gcu + manual.Goil + manual.Gtank + manual.Grad).toFixed(0)} kg` : "–"} />
                       <TR a="P0 hesap / garanti" b={manual ? `${manual.P0.toFixed(0)} W` : "–"} c={`${inp.P0g} W`} />
@@ -1646,13 +1661,13 @@ export default function TrafoTasarimStudyosu() {
                   </SectionCard>
 
                   <SectionCard title="Ağırlık & Maliyet Dökümü">
-                    <TR a="Nüve (Gfe) × fiyat" b={`${fmt(manual.Gfe, 0)} kg`} c={costFe != null ? `$${costFe.toFixed(0)}` : "–"} />
-                    <TR a={`AG iletken (${matLabel(manual.lvMat)}) × fiyat`} b={`${fmt(manual.Gcu2, 0)} kg`} c={costLVcond != null ? `$${costLVcond.toFixed(0)}` : "–"} />
-                    <TR a={`YG iletken (${matLabel(manual.hvMat)}) × fiyat`} b={`${fmt(manual.Gcu1, 0)} kg`} c={costHVcond != null ? `$${costHVcond.toFixed(0)}` : "–"} />
-                    <TR a="Yağ (Goil) × fiyat" b={`${fmt(manual.Goil, 0)} kg`} c={costOil != null ? `$${costOil.toFixed(0)}` : "–"} />
-                    <TR a="Tank (Gtank) × fiyat" b={`${fmt(manual.Gtank, 0)} kg`} c={costSteel != null ? `$${costSteel.toFixed(0)}` : "–"} />
-                    <TR a="Soğutucu (Grad) × fiyat" b={`${fmt(manual.Grad, 0)} kg`} c={costRad != null ? `$${costRad.toFixed(0)}` : "–"} />
-                    <TR a="TOPLAM MALİYET" b="" c={manualCost != null ? `$${manualCost.toFixed(2)}` : "–"} tone={COPPER} />
+                    <TR a="Nüve (Gfe) × fiyat" b={`${fmt(manual.Gfe, 0)} kg`} c={costFe != null ? `${cur}${costFe.toFixed(0)}` : "–"} />
+                    <TR a={`AG iletken (${matLabel(manual.lvMat)}) × fiyat`} b={`${fmt(manual.Gcu2, 0)} kg`} c={costLVcond != null ? `${cur}${costLVcond.toFixed(0)}` : "–"} />
+                    <TR a={`YG iletken (${matLabel(manual.hvMat)}) × fiyat`} b={`${fmt(manual.Gcu1, 0)} kg`} c={costHVcond != null ? `${cur}${costHVcond.toFixed(0)}` : "–"} />
+                    <TR a="Yağ (Goil) × fiyat" b={`${fmt(manual.Goil, 0)} kg`} c={costOil != null ? `${cur}${costOil.toFixed(0)}` : "–"} />
+                    <TR a="Tank (Gtank) × fiyat" b={`${fmt(manual.Gtank, 0)} kg`} c={costSteel != null ? `${cur}${costSteel.toFixed(0)}` : "–"} />
+                    <TR a="Soğutucu (Grad) × fiyat" b={`${fmt(manual.Grad, 0)} kg`} c={costRad != null ? `${cur}${costRad.toFixed(0)}` : "–"} />
+                    <TR a="TOPLAM MALİYET" b="" c={manualCost != null ? `${cur}${manualCost.toFixed(2)}` : "–"} tone={COPPER} />
                   </SectionCard>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1665,7 +1680,7 @@ export default function TrafoTasarimStudyosu() {
                       { label: "Soğutucu", v: manual.Grad, color: "#1F7A5C" },
                     ]} />
                     {manualCost != null && (
-                      <WeightCostPie title="Maliyet Dağılımı" unit="$" items={[
+                      <WeightCostPie title="Maliyet Dağılımı" unit={cur} items={[
                         { label: "Nüve", v: costFe, color: "#5C6C7C" },
                         { label: "AG iletken", v: costLVcond, color: "#B45309" },
                         { label: "YG iletken", v: costHVcond, color: "#B91C1C" },
@@ -1746,7 +1761,7 @@ export default function TrafoTasarimStudyosu() {
                         className={`text-left p-2 border rounded text-xs hover:bg-blue-50 bg-gray-50 transition-colors`}
                       >
                         <div className="flex justify-between font-bold">
-                          <span>#{idx + 1} - Maliyet: ${item.cost.toFixed(2)}</span>
+                          <span>#{idx + 1} - Maliyet: {cur}{item.cost.toFixed(2)}</span>
                           <span style={{ color: COPPER }}>Seç ve Tasarımı Görüntüle</span>
                         </div>
                         <div className="grid grid-cols-4 mt-1 text-gray-600 gap-2">

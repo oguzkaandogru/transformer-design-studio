@@ -82,6 +82,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
   const safeInp = inp || {};
   const safePrices = prices || null;
+  const cur = (prices && prices.cur) || "$";
 
   const reportDate = new Date().toLocaleDateString("tr-TR", {
     day: "2-digit",
@@ -833,7 +834,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
               <tr className="border-b" style={{ borderColor: LINE, color: STEEL }}>
                 <th className="py-1 pr-2 text-left font-semibold">Kalem</th>
                 <th className="py-1 px-2 text-right font-semibold">Ağırlık (kg)</th>
-                <th className="py-1 px-2 text-right font-semibold">Birim Fiyat ($/kg)</th>
+                <th className="py-1 px-2 text-right font-semibold">Birim Fiyat ({cur}/kg)</th>
                 <th className="py-1 pl-2 text-right font-semibold">Tutar ($)</th>
               </tr>
             </thead>
@@ -860,7 +861,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                     {uPrice != null ? fmt(uPrice, 2) : "–"}
                   </td>
                   <td className="py-[3px] pl-2 text-right" style={{ fontFamily: MONO }}>
-                    {itemCost != null ? `$${fmt(itemCost, 2)}` : "–"}
+                    {itemCost != null ? `${cur}${fmt(itemCost, 2)}` : "–"}
                   </td>
                 </tr>
               ))}
@@ -875,7 +876,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                   –
                 </td>
                 <td className="py-1 pl-2 text-right" style={{ fontFamily: MONO, color: INK }}>
-                  {resolvedCost != null ? `$${fmt(resolvedCost, 2)}` : "–"}
+                  {resolvedCost != null ? `${cur}${fmt(resolvedCost, 2)}` : "–"}
                 </td>
               </tr>
             </tbody>
