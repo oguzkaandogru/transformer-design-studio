@@ -3,7 +3,21 @@
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) düzenini, sürüm
 numaraları [Semantic Versioning](https://semver.org/lang/tr/) kuralını izler.
 
-## [2.0.0] — yayımlanmadı
+## [2.0.0] — 2026-12-16
+
+### Model değişiklikleri (sonuçları değiştirir)
+Kaynak: K.R.M. Nair, *Power and Distribution Transformers*, CRC Press 2021; IEC 60076-1 / -5.
+- **Kısa devre sıcaklığı, alüminyum:** sabit 235 yerine **225** (Denk. 14.3). Örnek
+  tasarımda AG/YG ≈ 1 °C düşer.
+- **Gaz yastığı basıncı:** yağ genleşmesi ortalama yağ sıcaklığından,
+  **Ta + 0,8·Δθyağ − T_dolum** ile hesaplanır (Denk. 13.4–13.5, Ek A.1.10). Önceki sürüm
+  Ta yerine sargı ısınmasını kullanıyordu; örnekte ΔP 0,736 → 0,545 kg/cm².
+- **Hoop gerilmesi, alüminyum:** Denk. 14.5'in β katsayısı bakır içindir; kuvvet özdirence
+  bağlı olmadığından Al sargıda eşdeğer bakır direnci kullanılır (mühendislik kabulü).
+  Örnekte YG 529 → 328 kg/cm².
+- **IEC 60076-1 Tablo 1 toleransları** (İsterler'de kapatılabilir): toplam kayıp en fazla
+  +%10; Uk ≥ %10 için ±%7,5; oran toleransı %0,5 veya Uk/10'un küçüğü.
+- **Ses basıncı garantisi** girildiyse aşılması artık ihlal.
 
 ### Eklenenler
 - **Proje dosyası:** üst çubukta *Yeni / Aç / Kaydet*. Girdiler ve birim fiyatlar `.json`
@@ -15,8 +29,12 @@ numaraları [Semantic Versioning](https://semver.org/lang/tr/) kuralını izler.
   girdiler sonradan değişirse sonuç "eski" olarak işaretlenir.
 - **Hata ekranı (ErrorBoundary):** beklenmeyen bir arayüz hatasında beyaz sayfa yerine
   açıklama ve "kaydı temizle" seçeneği.
-- **Testler ve CI:** 26 vakalık golden regresyon, optimizasyon / doğrulama / proje dosyası
-  testleri (Vitest), ESLint, GitHub Actions.
+- **Tam tasarım raporu:** üst çubukta *Rapor* (önizleme) ve *Yazdır / PDF*; nüve, sargılar,
+  kayıplar, ısıl, kısa devre, ses, ağırlık/maliyet, verim ve kademe tabloları, ihlal listesi.
+- **Para birimi seçimi** ($, €, ₺, £) — yalnızca gösterim.
+- **Testler ve CI:** 26 vakalık golden regresyon, fizik değişmezleri, IEC kuralları,
+  optimizasyon / doğrulama / proje dosyası testleri (Vitest, 82 test), ESLint, GitHub Actions.
+- Klavyeyle kullanılabilir panel bölme çubuğu, sekmelerde ARIA rolleri.
 
 ### Düzeltilenler
 - Akım yoğunluğu çok yüksek olduğunda **kısa devre sıcaklığı** negatif °C çıkıyor ve tasarım
@@ -40,6 +58,16 @@ numaraları [Semantic Versioning](https://semver.org/lang/tr/) kuralını izler.
 - Sekme düğmeleri her çizimde yeniden oluşturuluyordu (odak kayboluyordu); tablo içinde
   geçersiz `<p>`; seçim kutularında açıklama (tooltip) görünmüyordu; sürükleme dinleyicileri
   bileşen kapanınca temizlenmiyordu; optimizasyon kartındaki ağırlıkta soğutucu eksikti.
+
+- Proje dosyası açılırken alan türleri ve seçim değerleri denetlenir; bozuk veya kötü
+  niyetli bir dosya uygulamayı çökertemez (2 MB sınırı).
+
+### Bilinen sınırlamalar (testlerde `it.skip` ile belgelendi)
+- Düşük gerilim sınıflarında (Um < 12 kV) bazı otomatik açıklıklar tabloda olmadığı için
+  36 kV değerine düşer (ihtiyatlı ama büyük).
+- Nüve çapı 1 mm adımla değiştiğinde kademe genişliklerinin 10 mm'ye yuvarlanması kesiti
+  nadiren küçültebilir; tasarım ızgarası 5 mm adımla çalıştığı için optimizasyonu etkilemez.
+- Bağlantı grubu yalnızca Dyn11 / Dyn5 (YG üçgen, AG yıldız).
 
 ### Değişenler
 - Hesap motoru `src/engine/` altında modüllere ayrıldı. Sayısal sonuçlar, yukarıdaki bilinçli
