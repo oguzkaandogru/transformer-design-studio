@@ -461,7 +461,9 @@ function computeDesign(inp) {
 
   if (exp === "gaz") {
     const V1g = (hgas * r.TW * r.TL) / 1e6;
-    const dV = oil.alpha * r.Voil * (dtw + 0.8 * dto - tFill);
+    // Nair Denk. 13.4–13.5 (Ek A.1.10 çözümlü örnek): ortalama yağ sıcaklığı
+    // T2 = Ta(maks) + 0.8·Δθyağ;  ΔV = α·Voil·(T2 − Tdolum)
+    const dV = oil.alpha * r.Voil * (ta + 0.8 * dto - tFill);
     // Yağ genleşmesi gaz hacmini tamamen tüketiyorsa basınç sınırsızdır.
     r.P2abs = V1g - dV > 0 ? ((1 * V1g) / (273 + tFill)) * ((273 + ta + dto) / (V1g - dV)) : Infinity;
     r.dP = r.P2abs - 1;
@@ -509,16 +511,23 @@ function computeDesign(inp) {
   // Payda sıfır veya negatifse (J²·t ≥ k) iletken kısa devre süresi içinde
   // erime/sınırsız ısınma bölgesindedir: sonuç ∞ kabul edilir ki sınır
   // kontrolü bunu yakalasın (eskiden negatif °C üretip "uygun" görünüyordu).
-  const scT = (J, kSC) => {
+  // Nair Denk. 14.2 (Cu: 235, k=106000) ve 14.3 (Al: 225, k=45700) — IEC 60076-5
+  const scT = (J, kSC, mat) => {
     const den = kSC / (J * J * tSC) - 1;
-    return den > 0 ? th0 + (2 * (th0 + 235)) / den : Infinity;
+    const c = mat === "Cu" ? 235 : 225;
+    return den > 0 ? th0 + (2 * (th0 + c)) / den : Infinity;
   };
 
-  r.Isc2 = (r.I2ph * 100) / r.Z; r.J2 = r.Isc2 / r.A2; r.th2 = scT(r.J2, kSCLV);
-  r.Isc1 = (r.I1ph * 100) / r.Z; r.J1 = r.Isc1 / r.A1; r.th1 = scT(r.J1, kSCHV);
+  r.Isc2 = (r.I2ph * 100) / r.Z; r.J2 = r.Isc2 / r.A2; r.th2 = scT(r.J2, kSCLV, lvMat);
+  r.Isc1 = (r.I1ph * 100) / r.Z; r.J1 = r.Isc1 / r.A1; r.th1 = scT(r.J1, kSCHV, hvMat);
 
-  r.hoop2 = (0.031 * r.I2ph ** 2 * r.R2 * 1e5) / (r.Z ** 2 * r.hMek2);
-  r.hoop1 = (0.031 * r.I1ph ** 2 * r.R1 * 1e5) / (r.Z ** 2 * r.hMek1);
+  // Nair Denk. 14.5–14.6: σ = β·I²·Rdc / (hw·ez²), β "bakır için" verilmiştir.
+  // Kısa devre kuvveti iletkenin özdirencine bağlı değildir; Rdc yalnızca
+  // amper-sarım/kesit oranını taşıdığı için alüminyumda direnç, bakır
+  // özdirencine ölçeklenmiş eşdeğer dirençle kullanılır (mühendislik kabulü).
+  const cuEq = (rho) => RHO75.Cu / rho;
+  r.hoop2 = (0.031 * r.I2ph ** 2 * r.R2 * cuEq(rhoLV) * 1e5) / (r.Z ** 2 * r.hMek2);
+  r.hoop1 = (0.031 * r.I1ph ** 2 * r.R1 * cuEq(rhoHV) * 1e5) / (r.Z ** 2 * r.hMek1);
 
   // Tepe asimetrik KD akımı — standart yaklaşım: Isc(tepe) = K√2 × Iph×100/Z.
   // K√2, X/R oranından IEC 60909 tipi κ=1.02+0.98·e^(-3R/X) yaklaşımıyla hesaplanıyor;
@@ -629,8 +638,17 @@ function computeDesign(inp) {
     r.viol.push(`P0 = ${r.P0.toFixed(0)} W > ${P0g} W +%${((inp.P0Tol ?? 0.15) * 100).toFixed(0)} tolerans`);
   if (r.Pk > Pkg * (1 + (inp.PkTol ?? 0.15)))
     r.viol.push(`Pk = ${r.Pk.toFixed(0)} W > ${Pkg} W +%${((inp.PkTol ?? 0.15) * 100).toFixed(0)} tolerans`);
-  if (Math.abs(r.Z - Zg) > Ztol * Zg)
-    r.viol.push(`Uk = ${r.Z.toFixed(2)}% tolerans dışı (${Zg}% ±${(Ztol * 100).toFixed(0)}%)`);
+  // IEC 60076-1 Tablo 1: Uk ≥ %10 için ±%7.5, aksi halde ±%10 (ana kademe).
+  // iecTol açıkken girilen tolerans IEC sınırından geniş olamaz.
+  const iec = inp.iecTol !== false;
+  const ZtolUsed = iec ? Math.min(Ztol, Zg >= 10 ? 0.075 : 0.10) : Ztol;
+  r.ZtolUsed = ZtolUsed;
+  if (Math.abs(r.Z - Zg) > ZtolUsed * Zg)
+    r.viol.push(`Uk = ${r.Z.toFixed(2)}% tolerans dışı (${Zg}% ±${(ZtolUsed * 100).toFixed(1).replace(/\.0$/, "")}%)`);
+  // IEC 60076-1 Tablo 1: toplam kayıp +%10 (bileşenler +%15 olsa bile)
+  r.PtotLimit = (Number(P0g) + Number(Pkg)) * 1.10;
+  if (iec && r.P0 + r.Pk > r.PtotLimit)
+    r.viol.push(`Toplam kayıp ${(r.P0 + r.Pk).toFixed(0)} W > ${(Number(P0g) + Number(Pkg)).toFixed(0)} W +%10 (IEC 60076-1)`);
   if (r.B > Bmax)
     r.viol.push(`B = ${r.B.toFixed(3)} T > ${Bmax} T`);
   if (r.g1 > r.gLimit)
@@ -645,8 +663,10 @@ function computeDesign(inp) {
     r.viol.push(`AG hoop gerilmesi ${r.hoop2.toFixed(0)} > ${hoopLimLV} kg/cm² (${lvMat})`);
   if (r.hoop1 > hoopLimHV)
     r.viol.push(`YG hoop gerilmesi ${r.hoop1.toFixed(0)} > ${hoopLimHV} kg/cm² (${hvMat})`);
-  if (r.maxRatioErr > 0.5)
-    r.viol.push(`Oran hatası ${r.maxRatioErr.toFixed(2)}% > 0.5%`);
+  // IEC 60076-1 Tablo 1: oran toleransı ±%0.5 veya Uk'nın 1/10'u, hangisi küçükse
+  r.ratioTol = iec ? Math.min(0.5, 0.1 * r.Z) : 0.5;
+  if (r.maxRatioErr > r.ratioTol)
+    r.viol.push(`Oran hatası ${r.maxRatioErr.toFixed(2)}% > ${r.ratioTol.toFixed(2)}%`);
   if (r.hHV > r.hIns1 - 2 * (inp.hvKenar || 0) + 1)
     r.viol.push("YG sargısı inşa boyuna sığmıyor");
   if (r.hLV > r.hIns2 - 2 * (inp.lvKenar || 0) + 1)
@@ -686,8 +706,10 @@ function computeDesign(inp) {
   if (r.A2 <= 0) r.viol.push("AG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin");
   if (r.A1 <= 0) r.viol.push("YG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin");
 
-  r.feasible = r.viol.length === 0;
   r.LpaOK = LPAg > 0 ? r.LpA <= LPAg : null;
+  if (r.LpaOK === false)
+    r.viol.push(`Ses basıncı LpA ${r.LpA.toFixed(1)} dB > garanti ${LPAg} dB`);
+  r.feasible = r.viol.length === 0;
   return r;
 }
 
