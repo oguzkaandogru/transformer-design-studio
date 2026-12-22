@@ -49,6 +49,8 @@ and a printable summary card collects the guaranteed values against the calculat
 
 ## Working with projects
 
+- **Language:** the TR | EN switch in the header changes the whole interface and the
+  printed report. The choice is remembered; project files are the same in both languages.
 - **Autosave:** the inputs and unit prices are kept in the browser and restored the next
   time the page is opened.
 - **Save / Open:** the header buttons download the current project as a `.json` file and
@@ -112,6 +114,7 @@ src/
 │   ├── project.js          project file save / open
 │   ├── cost.js, defaults.js
 │   └── index.js            public interface of the engine
+├── i18n/                   Turkish / English texts (en.js is the dictionary)
 ├── ui/                     interface pieces
 │   ├── theme.js            colours and fonts in one place
 │   ├── controls.jsx        input rows, cards, table rows
@@ -170,7 +173,7 @@ generic set of round rated values that does not correspond to any real project.
 The application was written with the assistance of an AI coding assistant, used as a
 development tool. The selection of the formulas, the definition of the calculation model,
 the choice of which quantities to expose and the verification of the results against the
-reference works above were carried out by the author. The interface language is Turkish.
+reference works above were carried out by the author. The interface is available in Turkish and English.
 
 ## License
 
@@ -225,6 +228,8 @@ değerleri ile hesap sonuçları da yazdırılabilir bir kimlik kartında göste
 
 ## Projelerle çalışma
 
+- **Dil:** üst çubuktaki TR | EN seçimi tüm arayüzü ve yazdırılan raporu değiştirir. Seçim
+  hatırlanır; proje dosyaları iki dilde de aynıdır.
 - **Otomatik kayıt:** girdiler ve birim fiyatlar tarayıcıda saklanır, sayfa yeniden
   açıldığında geri yüklenir.
 - **Kaydet / Aç:** üst çubuktaki düğmeler projeyi `.json` dosyası olarak indirir ve daha

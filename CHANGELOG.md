@@ -5,6 +5,14 @@ numaraları [Semantic Versioning](https://semver.org/lang/tr/) kuralını izler.
 
 ## [2.1.0] — yayımlanmadı
 
+### İngilizce arayüz
+- Üst çubukta **TR | EN** seçimi: tüm ekranlar, çizim etiketleri, yardım metinleri, hata ve
+  ihlal mesajları, optimizasyon tablosu ve yazdırılan rapor iki dilde. Seçim tarayıcıda
+  saklanır; ilk açılışta tarayıcı dili Türkçe değilse İngilizce gelir.
+- Hesap sonuçları ve Türkçe metinler değişmedi; proje dosyaları iki dilde de aynıdır.
+- `src/i18n/`: metinler kodda Türkçe yazılıp `tr("…")` ile sarılır, İngilizcesi `en.js`
+  sözlüğündedir. `tests/i18n.test.js` eksik veya kullanılmayan çeviriyi yakalar.
+
 ### Testler
 - Golden testi sayıları son bit yuvarlamasına toleranslı karşılaştırır (göreli 1e-9).
   CI'daki Node 22 ile yerel Node 24 arasındaki son basamak farkı (`pre-ges`, `Pstray`)

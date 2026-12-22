@@ -1,5 +1,6 @@
 /* Malzeme ve nüve sacı verileri, küçük sayısal yardımcılar.
  * Trafo Tasarım Stüdyosu — hesap motoru. Arayüz kodu içermez. */
+import { tr } from "../i18n/index.js";
 
 const STEP_FACTORS = {
   5: [0.949, 0.846, 0.707, 0.534, 0.314],
@@ -58,6 +59,6 @@ const OILS = {
 };
 const RHO75 = { Cu: 0.02135, Al: 0.0344 };
 const DENS = { Cu: 8.89, Al: 2.70 };
-const matLabel = (m) => (m === "Cu" ? "Bakır" : "Alüminyum");
+const matLabel = (m) => (m === "Cu" ? tr("Bakır") : tr("Alüminyum"));
 
 export { coreMatOf, STEP_FACTORS, mround, ceilTo, CORE_MATS, coreLossAtB, OILS, RHO75, DENS, matLabel };

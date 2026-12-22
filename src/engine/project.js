@@ -12,6 +12,7 @@ import { BLANK, DEFAULTS, BLANK_KEYS } from "./defaults.js";
 import { PRICE_DEFAULTS, CURRENCIES, OPT_BY } from "./cost.js";
 import { ECO_TIERS } from "./ecodesign.js";
 import { CORE_MATS, OILS } from "./materials.js";
+import { tr } from "../i18n/index.js";
 
 export const PROJECT_APP = "transformer-design-studio";
 export const PROJECT_SCHEMA = 1;
@@ -62,18 +63,18 @@ function mergeKnown(base, incoming, accept) {
 
 /* Metni çözer. Başarılıysa { inp, prices, savedAt }, değilse { error } döner. */
 export function parseProject(text) {
-  if (typeof text !== "string") return { error: "Dosya okunamadı." };
-  if (text.length > MAX_PROJECT_BYTES) return { error: "Dosya çok büyük (en fazla 2 MB)." };
+  if (typeof text !== "string") return { error: tr("Dosya okunamadı.") };
+  if (text.length > MAX_PROJECT_BYTES) return { error: tr("Dosya çok büyük (en fazla 2 MB).") };
   let obj;
   try {
     obj = JSON.parse(text);
   } catch {
-    return { error: "Dosya okunamadı: geçerli bir JSON değil." };
+    return { error: tr("Dosya okunamadı: geçerli bir JSON değil.") };
   }
-  if (!obj || obj.app !== PROJECT_APP) return { error: "Bu dosya bir Trafo Tasarım Stüdyosu projesi değil." };
-  if (!Number.isInteger(obj.schema) || obj.schema < 1) return { error: "Proje dosyasının sürüm bilgisi geçersiz." };
+  if (!obj || obj.app !== PROJECT_APP) return { error: tr("Bu dosya bir Trafo Tasarım Stüdyosu projesi değil.") };
+  if (!Number.isInteger(obj.schema) || obj.schema < 1) return { error: tr("Proje dosyasının sürüm bilgisi geçersiz.") };
   if (obj.schema > PROJECT_SCHEMA)
-    return { error: "Bu proje daha yeni bir sürümle kaydedilmiş; uygulamayı güncelleyin." };
+    return { error: tr("Bu proje daha yeni bir sürümle kaydedilmiş; uygulamayı güncelleyin.") };
   return {
     inp: mergeKnown(BLANK, obj.inp, acceptInput),
     prices: mergeKnown(PRICE_DEFAULTS, obj.prices, acceptPrice),
@@ -83,7 +84,7 @@ export function parseProject(text) {
 
 /* Dosya adı için güvenli kısa ad: "trafo-5000kVA-30000-15000V.json" */
 export function projectFileName(inp) {
-  const s = Number(inp.S) > 0 ? `${inp.S}kVA` : "yeni";
+  const s = Number(inp.S) > 0 ? `${inp.S}kVA` : tr("yeni");
   const v = Number(inp.U1) > 0 && Number(inp.U2) > 0 ? `-${inp.U1}-${inp.U2}V` : "";
-  return `trafo-${s}${v}.json`.replace(/[^\w.-]/g, "_");
+  return `${tr("trafo")}-${s}${v}.json`.replace(/[^\w.-]/g, "_");
 }

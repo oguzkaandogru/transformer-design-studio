@@ -11,6 +11,7 @@ import { mround } from "./materials.js";
 import { computeDesign } from "./computeDesign.js";
 import { materialCost, totalOwnershipCost } from "./cost.js";
 import { ecodesignCheck } from "./ecodesign.js";
+import { getLang } from "../i18n/index.js";
 
 export function optimizeRange(inp) {
   const dStart = mround(inp.d * 0.85, 5);
@@ -20,6 +21,18 @@ export function optimizeRange(inp) {
   return { dStart, dEnd, dStep: 5, t2Start, t2End, total: ((dEnd - dStart) / 5 + 1) * (t2End - t2Start + 1) };
 }
 
+const shorten = (v) => (v.length > 55 ? v.slice(0, 55) + "…" : v);
+
+/* En sık ihlaller, arayüzün o anki dilinde: [mesaj, adet] listesi */
+export function topViolations(out) {
+  if (!out.topViolAt || out.lang === getLang()) return out.topViol;
+  return out.topViol.map(([text, n], j) => {
+    const { d, T2, i } = out.topViolAt[j];
+    const v = computeDesign({ ...out.inp, d, T2, AnetOverride: 0, winWoverride: 0 }).viol[i];
+    return [v ? shorten(v) : text, n];
+  });
+}
+
 export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEvery = 15, keep = 10 } = {}) {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const { dStart, dEnd, t2Start, t2End, total } = optimizeRange(inp);
@@ -27,7 +40,7 @@ export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEv
   let tried = 0;
   let cancelled = false;
   const fail = { P0: 0, Pk: 0, Z: 0, B: 0, kisit: 0, hata: 0 };
-  const violCounts = {};
+  const violCounts = {}, violAt = {};
 
   outer:
   for (let d = dStart; d <= dEnd; d += 5) {
@@ -60,9 +73,10 @@ export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEv
         if (!okB) fail.B++;
         if (!res.feasible) {
           fail.kisit++;
-          for (const v of res.viol) {
-            const key = v.length > 55 ? v.slice(0, 55) + "…" : v;
+          for (const [i, v] of res.viol.entries()) {
+            const key = shorten(v);
             violCounts[key] = (violCounts[key] || 0) + 1;
+            violAt[key] ??= { d, T2, i };
           }
         }
       }
@@ -71,6 +85,7 @@ export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEv
   const byToc = prices.optBy === "toc";
   valid.sort((a, b) => (byToc ? a.toc - b.toc : a.cost - b.cost));
   const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const topViol = Object.entries(violCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
   return {
     top: valid.slice(0, keep),
     time: t1 - t0,
@@ -79,7 +94,10 @@ export function runGridSearch(inp, prices, { onProgress, isCancelled, progressEv
     total,
     cancelled,
     fail,
-    topViol: Object.entries(violCounts).sort((a, b) => b[1] - a[1]).slice(0, 5),
+    topViol,
+    // Her ihlalin görüldüğü ilk aday: dil değişince mesaj buradan yeniden üretilir
+    topViolAt: topViol.map(([key]) => violAt[key]),
+    lang: getLang(),
     // Optimizasyonun hangi girdiyle yapıldığı saklanır; isterler sonradan
     // değişirse arayüz sonucu "eski" olarak işaretleyebilir.
     inp,

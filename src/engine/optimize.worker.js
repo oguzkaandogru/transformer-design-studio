@@ -1,10 +1,12 @@
 /* Optimizasyonu ana iş parçacığından ayıran Web Worker.
- * Mesaj: { inp, prices }  →  yanıtlar: { type: "progress", value } ... { type: "done", out }
+ * Mesaj: { inp, prices, lang }  →  yanıtlar: { type: "progress", value } ... { type: "done", out }
  * İptal için arayüz worker'ı sonlandırır (terminate). */
 import { runGridSearch } from "./optimize.js";
+import { setLang } from "../i18n/index.js";
 
 self.onmessage = (ev) => {
-  const { inp, prices } = ev.data;
+  const { inp, prices, lang } = ev.data;
+  setLang(lang);
   try {
     const out = runGridSearch(inp, prices, {
       progressEvery: 25,

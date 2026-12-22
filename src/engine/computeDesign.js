@@ -3,6 +3,7 @@
 import { STEP_FACTORS, ceilTo, coreMatOf, coreLossAtB, OILS, RHO75, DENS } from "./materials.js";
 import { autoClearances, autoEmpirical } from "./auto.js";
 import { coreSection, windingBuild } from "./geometry.js";
+import { tr, msg } from "../i18n/index.js";
 
 /* ---------------- TASARIM MOTORU ---------------- */
 function computeDesign(inp) {
@@ -258,27 +259,27 @@ function computeDesign(inp) {
 
   // Radyal yapı tablosu (içten dışa) — üretim föylerindeki satır düzeniyle
   const rr = [];
-  rr.push({ label: "Çekirdek Çapı", addG: null, addD: null, dar: d, gen: d + flatLen, note: null });
-  rr.push({ label: "Çekirdek–AG Boşluğu", addG: gapG, addD: gapD, dar: darGap, gen: genGap,
-            note: isOval ? "yön başına toplam büyüme" : `≈ ${r.coreLvCylinder.toFixed(1)}mm kalıp silindiri + ${r.coreLvDuct.toFixed(1)}mm kanal (taraf başına)` });
-  if (leadStartLV > 0) rr.push({ label: "Başlangıç Barası", addG: startG, addD: startD, dar: darStart, gen: genStart,
-            note: isOval ? "düz tarafa tek taraflı" : "elle girilen pay" });
-  if (kalip > 0) rr.push({ label: "Kalıp Silindiri + Kanal", addG: kalip, addD: kalip, dar: r.DlvI, gen: r.DlvI + r.flatLvI, note: "her iki yöne eşit" });
-  rr.push({ label: "AG Radyal", addG: 2 * r.W2r + lvExtraG, addD: 2 * r.W2r, dar: darLvWind, gen: genLvWind,
-            note: lvExtraG > 0 ? `2×${r.W2r.toFixed(1)} + ${lvExtraG.toFixed(1)} geniş yön ek payı` : null });
-  if (leadEndLV > 0) rr.push({ label: "Çıkış Barası + PSP / AG Dış Çap", addG: endG, addD: endD, dar: r.DlvO, gen: r.DlvO + r.flatLvO,
-            note: isOval ? "düz tarafa tek taraflı" : "elle girilen pay" });
+  rr.push({ label: tr("Çekirdek Çapı"), addG: null, addD: null, dar: d, gen: d + flatLen, note: null });
+  rr.push({ label: tr("Çekirdek–AG Boşluğu"), addG: gapG, addD: gapD, dar: darGap, gen: genGap,
+            note: isOval ? tr("yön başına toplam büyüme") : tr("≈ {0}mm kalıp silindiri + {1}mm kanal (taraf başına)", r.coreLvCylinder.toFixed(1), r.coreLvDuct.toFixed(1)) });
+  if (leadStartLV > 0) rr.push({ label: tr("Başlangıç Barası"), addG: startG, addD: startD, dar: darStart, gen: genStart,
+            note: isOval ? tr("düz tarafa tek taraflı") : tr("elle girilen pay") });
+  if (kalip > 0) rr.push({ label: tr("Kalıp Silindiri + Kanal"), addG: kalip, addD: kalip, dar: r.DlvI, gen: r.DlvI + r.flatLvI, note: tr("her iki yöne eşit") });
+  rr.push({ label: tr("AG Radyal"), addG: 2 * r.W2r + lvExtraG, addD: 2 * r.W2r, dar: darLvWind, gen: genLvWind,
+            note: lvExtraG > 0 ? tr("2×{0} + {1} geniş yön ek payı", r.W2r.toFixed(1), lvExtraG.toFixed(1)) : null });
+  if (leadEndLV > 0) rr.push({ label: tr("Çıkış Barası + PSP / AG Dış Çap"), addG: endG, addD: endD, dar: r.DlvO, gen: r.DlvO + r.flatLvO,
+            note: isOval ? tr("düz tarafa tek taraflı") : tr("elle girilen pay") });
   if (isOval) {
     const kan = Math.max(0, inp.hvLvKanal || 0), izo = Math.max(0, inp.hvAltIzol || 0);
-    rr.push({ label: "AG–YG Arası Kanal", addG: kan, addD: kan, dar: r.DlvO + kan, gen: r.DlvO + r.flatLvO + kan, note: null });
-    rr.push({ label: "YG (Alt İzol. K. / İç Çap)", addG: izo, addD: izo, dar: r.DhvI, gen: r.DhvI + r.flatHvI, note: null });
+    rr.push({ label: tr("AG–YG Arası Kanal"), addG: kan, addD: kan, dar: r.DlvO + kan, gen: r.DlvO + r.flatLvO + kan, note: null });
+    rr.push({ label: tr("YG (Alt İzol. K. / İç Çap)"), addG: izo, addD: izo, dar: r.DhvI, gen: r.DhvI + r.flatHvI, note: null });
   } else {
-    rr.push({ label: "AG–YG Arası Kanal 1", addG: 2 * r.hvLvDuct1, addD: 2 * r.hvLvDuct1, dar: r.DlvO + 2 * r.hvLvDuct1, gen: r.DlvO + 2 * r.hvLvDuct1, note: null });
-    rr.push({ label: "AG Üst İzolasyon (bariyer)", addG: 2 * r.hvLvWrap, addD: 2 * r.hvLvWrap, dar: r.DlvO + 2 * r.hvLvDuct1 + 2 * r.hvLvWrap, gen: r.DlvO + 2 * r.hvLvDuct1 + 2 * r.hvLvWrap, note: null });
-    rr.push({ label: "AG–YG Arası Kanal 2 / YG İç Çap", addG: 2 * r.hvLvDuct2, addD: 2 * r.hvLvDuct2, dar: r.DhvI, gen: r.DhvI, note: null });
+    rr.push({ label: tr("AG–YG Arası Kanal 1"), addG: 2 * r.hvLvDuct1, addD: 2 * r.hvLvDuct1, dar: r.DlvO + 2 * r.hvLvDuct1, gen: r.DlvO + 2 * r.hvLvDuct1, note: null });
+    rr.push({ label: tr("AG Üst İzolasyon (bariyer)"), addG: 2 * r.hvLvWrap, addD: 2 * r.hvLvWrap, dar: r.DlvO + 2 * r.hvLvDuct1 + 2 * r.hvLvWrap, gen: r.DlvO + 2 * r.hvLvDuct1 + 2 * r.hvLvWrap, note: null });
+    rr.push({ label: tr("AG–YG Arası Kanal 2 / YG İç Çap"), addG: 2 * r.hvLvDuct2, addD: 2 * r.hvLvDuct2, dar: r.DhvI, gen: r.DhvI, note: null });
   }
-  rr.push({ label: "YG Radyal K. / YG Dış Çap", addG: 2 * r.W1r + hvExtraG, addD: 2 * r.W1r, dar: r.DhvO, gen: r.DhvO + r.flatHvO,
-            note: hvExtraG > 0 ? `2×${r.W1r.toFixed(1)} + ${hvExtraG.toFixed(1)} geniş yön ek payı` : null });
+  rr.push({ label: tr("YG Radyal K. / YG Dış Çap"), addG: 2 * r.W1r + hvExtraG, addD: 2 * r.W1r, dar: r.DhvO, gen: r.DhvO + r.flatHvO,
+            note: hvExtraG > 0 ? tr("2×{0} + {1} geniş yön ek payı", r.W1r.toFixed(1), hvExtraG.toFixed(1)) : null });
   r.radialRows = rr;
 
   // Oval sargılarda düz kenar artık katmana göre değişebilir (tek taraflı bara
@@ -629,86 +630,86 @@ function computeDesign(inp) {
 
   r.viol = [];
   if (inp.LLoverride > 0 && r.LL < r.LLmin - 0.01)
-    r.viol.push(`Pencere boyu elle ${r.LL.toFixed(0)} mm < gereken ${r.LLmin.toFixed(0)} mm (inşa boyu + takoz/boyun)`);
+    r.viol.push(tr("Pencere boyu elle {0} mm < gereken {1} mm (inşa boyu + takoz/boyun)", r.LL.toFixed(0), r.LLmin.toFixed(0)));
   if (inp.winWoverride > 0 && r.AWF < cpp - 0.01)
-    r.viol.push(`Pencere eni elle girildi: bobinler arası boşluk ${r.AWF.toFixed(1)} mm < faz–faz mesafesi ${cpp} mm`);
+    r.viol.push(tr("Pencere eni elle girildi: bobinler arası boşluk {0} mm < faz–faz mesafesi {1} mm", r.AWF.toFixed(1), cpp));
   if (r.P0 > P0g * (1 + (inp.P0Tol ?? 0.15)))
-    r.viol.push(`P0 = ${r.P0.toFixed(0)} W > ${P0g} W +%${((inp.P0Tol ?? 0.15) * 100).toFixed(0)} tolerans`);
+    r.viol.push(tr("P0 = {0} W > {1} W +%{2} tolerans", r.P0.toFixed(0), P0g, ((inp.P0Tol ?? 0.15) * 100).toFixed(0)));
   if (r.Pk > Pkg * (1 + (inp.PkTol ?? 0.15)))
-    r.viol.push(`Pk = ${r.Pk.toFixed(0)} W > ${Pkg} W +%${((inp.PkTol ?? 0.15) * 100).toFixed(0)} tolerans`);
+    r.viol.push(tr("Pk = {0} W > {1} W +%{2} tolerans", r.Pk.toFixed(0), Pkg, ((inp.PkTol ?? 0.15) * 100).toFixed(0)));
   // IEC 60076-1 Tablo 1: Uk ≥ %10 için ±%7.5, aksi halde ±%10 (ana kademe).
   // iecTol açıkken girilen tolerans IEC sınırından geniş olamaz.
   const iec = inp.iecTol !== false;
   const ZtolUsed = iec ? Math.min(Ztol, Zg >= 10 ? 0.075 : 0.10) : Ztol;
   r.ZtolUsed = ZtolUsed;
   if (Math.abs(r.Z - Zg) > ZtolUsed * Zg)
-    r.viol.push(`Uk = ${r.Z.toFixed(2)}% tolerans dışı (${Zg}% ±${(ZtolUsed * 100).toFixed(1).replace(/\.0$/, "")}%)`);
+    r.viol.push(tr("Uk = {0}% tolerans dışı ({1}% ±{2}%)", r.Z.toFixed(2), Zg, (ZtolUsed * 100).toFixed(1).replace(/\.0$/, "")));
   // IEC 60076-1 Tablo 1: toplam kayıp +%10 (bileşenler +%15 olsa bile)
   r.PtotLimit = (Number(P0g) + Number(Pkg)) * 1.10;
   if (iec && r.P0 + r.Pk > r.PtotLimit)
-    r.viol.push(`Toplam kayıp ${(r.P0 + r.Pk).toFixed(0)} W > ${(Number(P0g) + Number(Pkg)).toFixed(0)} W +%10 (IEC 60076-1)`);
+    r.viol.push(tr("Toplam kayıp {0} W > {1} W +%10 (IEC 60076-1)", (r.P0 + r.Pk).toFixed(0), (Number(P0g) + Number(Pkg)).toFixed(0)));
   if (r.B > Bmax)
     r.viol.push(`B = ${r.B.toFixed(3)} T > ${Bmax} T`);
   if (r.g1 > r.gLimit)
-    r.viol.push(`YG gradyanı ${r.g1.toFixed(1)} K > izin ${r.gLimit.toFixed(1)} K`);
+    r.viol.push(tr("YG gradyanı {0} K > izin {1} K", r.g1.toFixed(1), r.gLimit.toFixed(1)));
   if (r.g2 > r.gLimit)
-    r.viol.push(`AG gradyanı ${r.g2.toFixed(1)} K > izin ${r.gLimit.toFixed(1)} K`);
+    r.viol.push(tr("AG gradyanı {0} K > izin {1} K", r.g2.toFixed(1), r.gLimit.toFixed(1)));
   if (r.th2 > scLimLV)
-    r.viol.push(Number.isFinite(r.th2) ? `AG KD sıcaklığı ${r.th2.toFixed(0)}°C > ${scLimLV}°C (${lvMat})` : `AG KD sıcaklığı sınırsız: J²·t ≥ k, AG kesiti ${tSC} s kısa devreye dayanmıyor (${lvMat})`);
+    r.viol.push(Number.isFinite(r.th2) ? tr("AG KD sıcaklığı {0}°C > {1}°C ({2})", r.th2.toFixed(0), scLimLV, lvMat) : tr("AG KD sıcaklığı sınırsız: J²·t ≥ k, AG kesiti {0} s kısa devreye dayanmıyor ({1})", tSC, lvMat));
   if (r.th1 > scLimHV)
-    r.viol.push(Number.isFinite(r.th1) ? `YG KD sıcaklığı ${r.th1.toFixed(0)}°C > ${scLimHV}°C (${hvMat})` : `YG KD sıcaklığı sınırsız: J²·t ≥ k, YG kesiti ${tSC} s kısa devreye dayanmıyor (${hvMat})`);
+    r.viol.push(Number.isFinite(r.th1) ? tr("YG KD sıcaklığı {0}°C > {1}°C ({2})", r.th1.toFixed(0), scLimHV, hvMat) : tr("YG KD sıcaklığı sınırsız: J²·t ≥ k, YG kesiti {0} s kısa devreye dayanmıyor ({1})", tSC, hvMat));
   if (r.hoop2 > hoopLimLV)
-    r.viol.push(`AG hoop gerilmesi ${r.hoop2.toFixed(0)} > ${hoopLimLV} kg/cm² (${lvMat})`);
+    r.viol.push(tr("AG hoop gerilmesi {0} > {1} kg/cm² ({2})", r.hoop2.toFixed(0), hoopLimLV, lvMat));
   if (r.hoop1 > hoopLimHV)
-    r.viol.push(`YG hoop gerilmesi ${r.hoop1.toFixed(0)} > ${hoopLimHV} kg/cm² (${hvMat})`);
+    r.viol.push(tr("YG hoop gerilmesi {0} > {1} kg/cm² ({2})", r.hoop1.toFixed(0), hoopLimHV, hvMat));
   // IEC 60076-1 Tablo 1: oran toleransı ±%0.5 veya Uk'nın 1/10'u, hangisi küçükse
   r.ratioTol = iec ? Math.min(0.5, 0.1 * r.Z) : 0.5;
   if (r.maxRatioErr > r.ratioTol)
-    r.viol.push(`Oran hatası ${r.maxRatioErr.toFixed(2)}% > ${r.ratioTol.toFixed(2)}%`);
+    r.viol.push(tr("Oran hatası {0}% > {1}%", r.maxRatioErr.toFixed(2), r.ratioTol.toFixed(2)));
   if (r.hHV > r.hIns1 - 2 * (inp.hvKenar || 0) + 1)
-    r.viol.push("YG sargısı inşa boyuna sığmıyor");
+    r.viol.push(tr("YG sargısı inşa boyuna sığmıyor"));
   if (r.hLV > r.hIns2 - 2 * (inp.lvKenar || 0) + 1)
-    r.viol.push("AG sargısı inşa boyuna sığmıyor");
+    r.viol.push(tr("AG sargısı inşa boyuna sığmıyor"));
   if (exp === "gaz" && r.dP > 0.5)
-    r.viol.push(Number.isFinite(r.dP) ? `Basınç artışı ${r.dP.toFixed(2)} > 0.5 kg/cm²` : "Yağ genleşmesi gaz yastığı hacmini aşıyor (basınç sınırsız)");
+    r.viol.push(Number.isFinite(r.dP) ? tr("Basınç artışı {0} > 0.5 kg/cm²", r.dP.toFixed(2)) : tr("Yağ genleşmesi gaz yastığı hacmini aşıyor (basınç sınırsız)"));
   if (cool === "fin" && !finAuto && r.finCap < Ptot)
-    r.viol.push(`Dalga duvar yetersiz (${r.finCap.toFixed(0)} W < ${Ptot.toFixed(0)} W)`);
+    r.viol.push(tr("Dalga duvar yetersiz ({0} W < {1} W)", r.finCap.toFixed(0), Ptot.toFixed(0)));
   if (cool === "fin" && finAuto && r.finCap < Ptot)
-    r.viol.push("Dalga duvar 400 mm kanatla dahi yetersiz");
+    r.viol.push(tr("Dalga duvar 400 mm kanatla dahi yetersiz"));
   if (r.bara && !r.bara.permOK)
-    r.viol.push(`Bara (${r.bara.winding}) akım kapasitesi yetersiz: ${r.bara.Irated.toFixed(0)} A > ~${r.bara.Iperm.toFixed(0)} A (yaklaşık limit)`);
+    r.viol.push(tr("Bara ({0}) akım kapasitesi yetersiz: {1} A > ~{2} A (yaklaşık limit)", tr(r.bara.winding), r.bara.Irated.toFixed(0), r.bara.Iperm.toFixed(0)));
   if (r.bara && !r.bara.scOK)
-    r.viol.push(`Bara KD sonrası sıcaklığı ${r.bara.thetaSC.toFixed(0)}°C > ${r.bara.scLim}°C (${r.bara.mat})`);
+    r.viol.push(tr("Bara KD sonrası sıcaklığı {0}°C > {1}°C ({2})", r.bara.thetaSC.toFixed(0), r.bara.scLim, r.bara.mat));
   if (r.bara && !r.bara.freqOK)
-    r.viol.push(`Bara doğal frekansı ${r.bara.fn.toFixed(0)} Hz, ${f} veya ${2 * f} Hz'e (±%15) çok yakın`);
+    r.viol.push(tr("Bara doğal frekansı {0} Hz, {1} veya {2} Hz'e (±%15) çok yakın", r.bara.fn.toFixed(0), f, 2 * f));
   if (r.bara && !r.bara.stressOK)
-    r.viol.push(`Bara eğilme gerilmesi ${r.bara.fs.toFixed(0)} kg/cm² > ${r.bara.stressLim} kg/cm² (${r.bara.mat})`);
+    r.viol.push(tr("Bara eğilme gerilmesi {0} kg/cm² > {1} kg/cm² ({2})", r.bara.fs.toFixed(0), r.bara.stressLim, r.bara.mat));
 
   // Tanımsız sonuç denetimi: NaN/∞ içeren bir büyüklük karşılaştırmalarda
   // "false" döndüğü için ihlal olarak görünmezdi; bunları açıkça işaretle.
   const mustBeFinite = {
-    "Volt/sipir": r.Vt, "B": r.B, "P0": r.P0, "Pk": r.Pk, "Uk": r.Z,
-    "AG iletken kesiti": r.A2, "YG iletken kesiti": r.A1,
-    "AG gradyanı": r.g2, "YG gradyanı": r.g1,
-    "Nüve ağırlığı": r.Gfe, "AG iletken ağırlığı": r.Gcu2, "YG iletken ağırlığı": r.Gcu1,
-    "Yağ ağırlığı": r.Goil, "Kazan ağırlığı": r.Gtank,
-    "AG hoop gerilmesi": r.hoop2, "YG hoop gerilmesi": r.hoop1,
-    "Soğutucu ağırlığı": r.Grad, "Oran hatası": r.maxRatioErr, "Gradyan sınırı": r.gLimit,
+    [msg("Volt/sipir")]: r.Vt, [msg("B")]: r.B, [msg("P0")]: r.P0, [msg("Pk")]: r.Pk, [msg("Uk")]: r.Z,
+    [msg("AG iletken kesiti")]: r.A2, [msg("YG iletken kesiti")]: r.A1,
+    [msg("AG gradyanı")]: r.g2, [msg("YG gradyanı")]: r.g1,
+    [msg("Nüve ağırlığı")]: r.Gfe, [msg("AG iletken ağırlığı")]: r.Gcu2, [msg("YG iletken ağırlığı")]: r.Gcu1,
+    [msg("Yağ ağırlığı")]: r.Goil, [msg("Kazan ağırlığı")]: r.Gtank,
+    [msg("AG hoop gerilmesi")]: r.hoop2, [msg("YG hoop gerilmesi")]: r.hoop1,
+    [msg("Soğutucu ağırlığı")]: r.Grad, [msg("Oran hatası")]: r.maxRatioErr, [msg("Gradyan sınırı")]: r.gLimit,
   };
-  if (cool === "fin") mustBeFinite["Dalga duvar kapasitesi"] = r.finCap;
-  if (Number.isNaN(r.th2)) mustBeFinite["AG KD sıcaklığı"] = r.th2;
-  if (Number.isNaN(r.th1)) mustBeFinite["YG KD sıcaklığı"] = r.th1;
-  if (exp === "gaz" && Number.isNaN(r.dP)) mustBeFinite["Basınç artışı"] = r.dP;
+  if (cool === "fin") mustBeFinite[msg("Dalga duvar kapasitesi")] = r.finCap;
+  if (Number.isNaN(r.th2)) mustBeFinite[msg("AG KD sıcaklığı")] = r.th2;
+  if (Number.isNaN(r.th1)) mustBeFinite[msg("YG KD sıcaklığı")] = r.th1;
+  if (exp === "gaz" && Number.isNaN(r.dP)) mustBeFinite[msg("Basınç artışı")] = r.dP;
   for (const [label, v] of Object.entries(mustBeFinite)) {
     if (typeof v !== "number" || Number.isNaN(v) || !Number.isFinite(v))
-      r.viol.push(`${label} hesaplanamadı (${String(v)}) — girdileri kontrol edin`);
+      r.viol.push(tr("{0} hesaplanamadı ({1}) — girdileri kontrol edin", tr(label), String(v)));
   }
-  if (r.A2 <= 0) r.viol.push("AG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin");
-  if (r.A1 <= 0) r.viol.push("YG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin");
+  if (r.A2 <= 0) r.viol.push(tr("AG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin"));
+  if (r.A1 <= 0) r.viol.push(tr("YG iletken kesiti sıfır veya negatif — iletken ölçülerini kontrol edin"));
 
   r.LpaOK = LPAg > 0 ? r.LpA <= LPAg : null;
   if (r.LpaOK === false)
-    r.viol.push(`Ses basıncı LpA ${r.LpA.toFixed(1)} dB > garanti ${LPAg} dB`);
+    r.viol.push(tr("Ses basıncı LpA {0} dB > garanti {1} dB", r.LpA.toFixed(1), LPAg));
   r.feasible = r.viol.length === 0;
   return r;
 }

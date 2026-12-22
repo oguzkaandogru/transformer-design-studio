@@ -1,5 +1,6 @@
 import "./print.css";
 import { ecodesignCheck, tocEnabled, lossCost } from "../engine/index.js";
+import { tr, pct, getLang } from "../i18n/index.js";
 
 const INK = "#16283C";
 const LINE = "#D4DCE3";
@@ -16,20 +17,20 @@ const fmt = (v, n = 1) => {
 
 const isPos = (v) => v != null && v !== "" && Number.isFinite(Number(v)) && Number(v) > 0;
 
-const matLabel = (m) => (m === "Cu" ? "Bakır (Cu)" : m === "Al" ? "Alüminyum (Al)" : m || "–");
+const matLabel = (m) => (m === "Cu" ? tr("Bakır (Cu)") : m === "Al" ? tr("Alüminyum (Al)") : m || "–");
 const matPriceKey = (m) => (m === "Cu" ? "cu" : "al");
 
 const condTypeLabel = (t) => {
-  if (t === "rect") return "Yassı tel";
-  if (t === "foil") return "Folyo";
-  if (t === "round") return "Yuvarlak (emaye)";
+  if (t === "rect") return tr("Yassı tel");
+  if (t === "foil") return tr("Folyo");
+  if (t === "round") return tr("Yuvarlak (emaye)");
   return t || "–";
 };
 
 const expLabel = (exp) => {
-  if (exp === "depo") return "Genleşme depolu (konservatörlü)";
-  if (exp === "gaz") return "Hermetik (gaz yastıklı)";
-  if (exp === "duvar") return "Hermetik (tam dolu)";
+  if (exp === "depo") return tr("Genleşme depolu (konservatörlü)");
+  if (exp === "gaz") return tr("Hermetik (gaz yastıklı)");
+  if (exp === "duvar") return tr("Hermetik (tam dolu)");
   return exp || "–";
 };
 
@@ -85,7 +86,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
   const safePrices = prices || null;
   const cur = (prices && prices.cur) || "$";
 
-  const reportDate = new Date().toLocaleDateString("tr-TR", {
+  const reportDate = new Date().toLocaleDateString(getLang() === "en" ? "en-GB" : "tr-TR", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -97,7 +98,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
       ? ((Number(hesap) - Number(garanti)) / Number(garanti)) * 100
       : null;
 
-  const fmtSapma = (s) => (s == null ? "–" : `%${s > 0 ? "+" : ""}${fmt(s, 1)}`);
+  const fmtSapma = (s) => (s == null ? "–" : pct(`${s > 0 ? "+" : ""}${fmt(s, 1)}`));
 
   const tolP0 = safeInp.P0Tol ?? 0.15;
   const tolPk = safeInp.PkTol ?? 0.15;
@@ -123,34 +124,34 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
   const guaranteeRows = [
     {
-      label: "Boşta Kayıp, P0 (W)",
+      label: tr("Boşta Kayıp, P0 (W)"),
       guar: P0g != null ? fmt(P0g, 0) : "–",
       calc: fmt(manual.P0, 0),
-      tol: `+%${fmt(tolP0 * 100, 0)}`,
+      tol: `+${pct(fmt(tolP0 * 100, 0))}`,
       dev: fmtSapma(sapmaPct(manual.P0, P0g)),
       ok: okP0,
     },
     {
-      label: "Yük Kaybı (75°C), Pk (W)",
+      label: tr("Yük Kaybı (75°C), Pk (W)"),
       guar: Pkg != null ? fmt(Pkg, 0) : "–",
       calc: fmt(manual.Pk, 0),
-      tol: `+%${fmt(tolPk * 100, 0)}`,
+      tol: `+${pct(fmt(tolPk * 100, 0))}`,
       dev: fmtSapma(sapmaPct(manual.Pk, Pkg)),
       ok: okPk,
     },
     {
-      label: "Toplam Kayıp, P0 + Pk (W)",
+      label: tr("Toplam Kayıp, P0 + Pk (W)"),
       guar: PtotG != null ? fmt(PtotG, 0) : "–",
       calc: fmt(Ptot, 0),
-      tol: tolPtotPct != null ? `+%${fmt(tolPtotPct, 0)}` : "denetlenmiyor",
+      tol: tolPtotPct != null ? `+${pct(fmt(tolPtotPct, 0))}` : tr("denetlenmiyor"),
       dev: fmtSapma(sapmaPct(Ptot, PtotG)),
       ok: okPtot,
     },
     {
-      label: "Kısa Devre Empedansı, Uk (%)",
+      label: tr("Kısa Devre Empedansı, Uk (%)"),
       guar: Zg != null ? fmt(Zg, 2) : "–",
       calc: fmt(manual.Z, 2),
-      tol: `±%${fmt(tolZ * 100, tolZ * 100 % 1 ? 1 : 0)}`,
+      tol: `±${pct(fmt(tolZ * 100, tolZ * 100 % 1 ? 1 : 0))}`,
       dev: fmtSapma(sapmaPct(manual.Z, Zg)),
       ok: okZ,
     },
@@ -158,10 +159,10 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
   if (LPAg != null) {
     guaranteeRows.push({
-      label: "Ses Basıncı Seviyesi, LpA (dB(A))",
+      label: tr("Ses Basıncı Seviyesi, LpA (dB(A))"),
       guar: fmt(LPAg, 1),
       calc: fmt(manual.LpA, 1),
-      tol: "Üst sınır (0 dB)",
+      tol: tr("Üst sınır (0 dB)"),
       dev: fmtSapma(sapmaPct(manual.LpA, LPAg)),
       ok: manual.LpaOK != null ? manual.LpaOK : manual.LpA <= LPAg,
     });
@@ -172,20 +173,20 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
   const tierTxt = eco.tier === "tier1" ? "Tier 1" : "Tier 2";
   if (eco.scope === "medium" && eco.design) {
     guaranteeRows.push({
-      label: `Ecodesign ${tierTxt} — P0 üst sınırı (W)`,
-      guar: `≤ ${fmt(eco.P0Max, 0)}`, calc: fmt(manual.P0, 0), tol: "AB 548/2014",
-      dev: fmtSapma(sapmaPct(manual.P0, eco.P0Max)), ok: eco.design.okP0, badText: "Sınırı Aşıyor",
+      label: tr("Ecodesign {0} — P0 üst sınırı (W)", tierTxt),
+      guar: `≤ ${fmt(eco.P0Max, 0)}`, calc: fmt(manual.P0, 0), tol: tr("AB 548/2014"),
+      dev: fmtSapma(sapmaPct(manual.P0, eco.P0Max)), ok: eco.design.okP0, badText: tr("Sınırı Aşıyor"),
     });
     guaranteeRows.push({
-      label: `Ecodesign ${tierTxt} — Pk üst sınırı (W)`,
-      guar: `≤ ${fmt(eco.PkMax, 0)}`, calc: fmt(manual.Pk, 0), tol: "AB 548/2014",
-      dev: fmtSapma(sapmaPct(manual.Pk, eco.PkMax)), ok: eco.design.okPk, badText: "Sınırı Aşıyor",
+      label: tr("Ecodesign {0} — Pk üst sınırı (W)", tierTxt),
+      guar: `≤ ${fmt(eco.PkMax, 0)}`, calc: fmt(manual.Pk, 0), tol: tr("AB 548/2014"),
+      dev: fmtSapma(sapmaPct(manual.Pk, eco.PkMax)), ok: eco.design.okPk, badText: tr("Sınırı Aşıyor"),
     });
   } else if (eco.scope === "large" && eco.design) {
     guaranteeRows.push({
-      label: `Ecodesign ${tierTxt} — en düşük PEI (%)`,
-      guar: `≥ ${fmt(eco.PEImin, 3)}`, calc: fmt(eco.design.PEI, 3), tol: "AB 548/2014",
-      dev: "–", ok: eco.design.ok, badText: "Sınırın Altında",
+      label: tr("Ecodesign {0} — en düşük PEI (%)", tierTxt),
+      guar: `≥ ${fmt(eco.PEImin, 3)}`, calc: fmt(eco.design.PEI, 3), tol: tr("AB 548/2014"),
+      dev: "–", ok: eco.design.ok, badText: tr("Sınırın Altında"),
     });
   }
 
@@ -248,11 +249,11 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
   const stepWidthsText =
     manual.coreSym === "asim"
-      ? `AG: ${(manual.stepWidthsAG || []).map((w) => fmt(w, 0)).join("/")} · YG: ${(
+      ? tr("AG: {0} · YG: {1} mm", (manual.stepWidthsAG || []).map((w) => fmt(w, 0)).join("/"), (
           manual.stepWidthsYG || []
         )
           .map((w) => fmt(w, 0))
-          .join("/")} mm`
+          .join("/"))
       : Array.isArray(manual.stepWidths) && manual.stepWidths.length > 0
       ? `${manual.stepWidths.map((w) => fmt(w, 0)).join(" / ")} mm`
       : "–";
@@ -280,29 +281,29 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
       >
         <div>
           <p className="text-[10px] font-bold uppercase tracking-widest m-0" style={{ color: STEEL }}>
-            Yağlı Tip Dağıtım Transformatörü · Teknik Hesap Özeti
+            {tr("Yağlı Tip Dağıtım Transformatörü · Teknik Hesap Özeti")}
           </p>
           <h1 className="text-lg font-bold tracking-tight m-0 mt-0.5" style={{ color: INK }}>
-            Transformatör Ön Tasarım Raporu
+            {tr("Transformatör Ön Tasarım Raporu")}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs">
             <span>
-              <span style={{ color: STEEL }}>Anma Gücü: </span>
+              <span style={{ color: STEEL }}>{tr("Anma Gücü:")}{" "}</span>
               <strong style={{ fontFamily: MONO }}>{fmt(safeInp.S, 0)} kVA</strong>
             </span>
             <span>
-              <span style={{ color: STEEL }}>Gerilim (U1 / U2): </span>
+              <span style={{ color: STEEL }}>{tr("Gerilim (U1 / U2):")}{" "}</span>
               <strong style={{ fontFamily: MONO }}>
                 {fmt(safeInp.U1, 0)} / {fmt(safeInp.U2, 0)} V
               </strong>
             </span>
             <span>
-              <span style={{ color: STEEL }}>Bağlantı Grubu: </span>
+              <span style={{ color: STEEL }}>{tr("Bağlantı Grubu:")}{" "}</span>
               <strong style={{ fontFamily: MONO }}>{manual.group || safeInp.group || "–"}</strong>
             </span>
             {isPos(safeInp.f) && (
               <span>
-                <span style={{ color: STEEL }}>Frekans: </span>
+                <span style={{ color: STEEL }}>{tr("Frekans:")}{" "}</span>
                 <strong style={{ fontFamily: MONO }}>{fmt(safeInp.f, 0)} Hz</strong>
               </span>
             )}
@@ -311,7 +312,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
         <div className="text-right">
           <div className="text-[11px]" style={{ color: STEEL }}>
-            Tarih:{" "}
+            {tr("Tarih:")}{" "}
             <span className="font-semibold" style={{ fontFamily: MONO, color: INK }}>
               {reportDate}
             </span>
@@ -324,7 +325,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
               background: "#FFFFFF",
             }}
           >
-            {allOk ? "Tüm Kısıtlar Sağlanıyor" : `${violList.length} Kısıt İhlali`}
+            {allOk ? tr("Tüm Kısıtlar Sağlanıyor") : tr("{0} Kısıt İhlali", violList.length)}
           </div>
         </div>
       </header>
@@ -332,24 +333,24 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
       <div className="flex flex-col gap-3">
         {/* ---------------- 1. GARANTİ / HESAP / SAPMA TABLOSU ---------------- */}
         <SectionBlock
-          title="Garanti / Hesap / Sapma Özeti"
-          subtitle="Referans sıcaklık: 75°C"
+          title={tr("Garanti / Hesap / Sapma Özeti")}
+          subtitle={tr("Referans sıcaklık: 75°C")}
         >
           <table className="w-full text-[11px] border-collapse">
             <thead>
               <tr className="border-b" style={{ borderColor: LINE, color: STEEL }}>
-                <th className="py-1 pr-2 text-left font-semibold">Parametre</th>
-                <th className="py-1 px-2 text-right font-semibold">Garanti</th>
-                <th className="py-1 px-2 text-right font-semibold">Hesap</th>
-                <th className="py-1 px-2 text-right font-semibold">Tolerans</th>
-                <th className="py-1 px-2 text-right font-semibold">Sapma</th>
-                <th className="py-1 pl-2 text-right font-semibold">Durum</th>
+                <th className="py-1 pr-2 text-left font-semibold">{tr("Parametre")}</th>
+                <th className="py-1 px-2 text-right font-semibold">{tr("Garanti")}</th>
+                <th className="py-1 px-2 text-right font-semibold">{tr("Hesap")}</th>
+                <th className="py-1 px-2 text-right font-semibold">{tr("Tolerans")}</th>
+                <th className="py-1 px-2 text-right font-semibold">{tr("Sapma")}</th>
+                <th className="py-1 pl-2 text-right font-semibold">{tr("Durum")}</th>
               </tr>
             </thead>
             <tbody>
               {guaranteeRows.map((row, idx) => {
                 const statusColor = row.ok == null ? STEEL : row.ok ? OK : BAD;
-                const statusText = row.ok == null ? "–" : row.ok ? "Uygun" : row.badText || "Tolerans Dışı";
+                const statusText = row.ok == null ? "–" : row.ok ? tr("Uygun") : row.badText || tr("Tolerans Dışı");
                 return (
                   <tr
                     key={idx}
@@ -389,20 +390,20 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
         {/* ---------------- 2. NÜVE ---------------- */}
         <SectionBlock
-          title="Nüve"
-          subtitle={safeInp.coreMat ? `Sac: ${safeInp.coreMat}` : undefined}
+          title={tr("Nüve")}
+          subtitle={safeInp.coreMat ? tr("Sac: {0}", tr(safeInp.coreMat)) : undefined}
         >
           <div className="grid grid-cols-2 gap-x-6 gap-y-1">
             <table className="w-full text-[11px]">
               <tbody>
                 <KVRow
-                  label="Kesit şekli / simetri"
-                  value={`${isOval ? "Oval (obround)" : "Yuvarlak"} / ${
-                    manual.coreSym === "asim" ? "Asimetrik" : "Simetrik"
+                  label={tr("Kesit şekli / simetri")}
+                  value={`${isOval ? tr("Oval (obround)") : tr("Yuvarlak")} / ${
+                    manual.coreSym === "asim" ? tr("Asimetrik") : tr("Simetrik")
                   }`}
                 />
                 <KVRow
-                  label={isOval ? "Çekirdek dar / geniş ölçü (d)" : "Çekirdek dairesi çapı (d)"}
+                  label={isOval ? tr("Çekirdek dar / geniş ölçü (d)") : tr("Çekirdek dairesi çapı (d)")}
                   value={
                     isOval
                       ? `${fmt(manual.dCore, 0)} / ${fmt(manual.dCore + manual.flatLen, 0)} mm`
@@ -410,33 +411,33 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                   }
                 />
                 {isOval && (
-                  <KVRow label="Düz kısım (flatLen)" value={`${fmt(manual.flatLen, 0)} mm`} />
+                  <KVRow label={tr("Düz kısım (flatLen)")} value={`${fmt(manual.flatLen, 0)} mm`} />
                 )}
                 <KVRow
-                  label="Ana kademe genişliği (Wmax)"
+                  label={tr("Ana kademe genişliği (Wmax)")}
                   value={`${fmt(manual.Wmax, 0)} mm`}
                 />
                 <KVRow
-                  label="Net nüve kesiti (Anet)"
+                  label={tr("Net nüve kesiti (Anet)")}
                   value={`${fmt(manual.Anet, 0)} mm² (${fmt(
                     Number.isFinite(manual.Anet) ? manual.Anet / 100 : null,
                     1
                   )} cm²)`}
                 />
                 <KVRow
-                  label="Sac kalınlığı / birleşim"
+                  label={tr("Sac kalınlığı / birleşim")}
                   value={`${manual.lamT != null ? `${fmt(manual.lamT, 2)} mm` : "–"} / ${
                     manual.stepLap ? "Step-lap" : "Normal"
                   }`}
                 />
                 <KVRow
-                  label="Tur başına gerilim (Vt)"
-                  value={`${fmt(manual.Vt, 4)} V/tur`}
+                  label={tr("Tur başına gerilim (Vt)")}
+                  value={tr("{0} V/tur", fmt(manual.Vt, 4))}
                 />
                 <KVRow
-                  label="Akı yoğunluğu (B)"
+                  label={tr("Akı yoğunluğu (B)")}
                   value={`${fmt(manual.B, 4)} T${
-                    isPos(safeInp.Bmax) ? ` (sınır ≤ ${fmt(safeInp.Bmax, 2)} T)` : ""
+                    isPos(safeInp.Bmax) ? tr(" (sınır ≤ {0} T)", fmt(safeInp.Bmax, 2)) : ""
                   }`}
                   tone={isPos(safeInp.Bmax) && manual.B > Number(safeInp.Bmax) ? BAD : INK}
                 />
@@ -446,32 +447,32 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
             <table className="w-full text-[11px]">
               <tbody>
                 <KVRow
-                  label="İç pencere boyu (LL) / eni (winW)"
+                  label={tr("İç pencere boyu (LL) / eni (winW)")}
                   value={`${fmt(manual.LL, 0)} / ${fmt(manual.winW, 0)} mm`}
                 />
                 <KVRow
-                  label="Bacak eksen aralığı (CL)"
+                  label={tr("Bacak eksen aralığı (CL)")}
                   value={`${fmt(manual.CL, 0)} mm`}
                 />
                 <KVRow
-                  label="Dış nüve genişliği × yüksekliği"
+                  label={tr("Dış nüve genişliği × yüksekliği")}
                   value={`${fmt(manual.coreW, 0)} × ${fmt(manual.coreH, 0)} mm`}
                 />
                 <KVRow
-                  label="Özgül çekirdek kaybı (wSp)"
+                  label={tr("Özgül çekirdek kaybı (wSp)")}
                   value={`${fmt(manual.wSpUsed, 3)} W/kg`}
                 />
                 <KVRow
-                  label="Uyartım faktörü (Kexc)"
+                  label={tr("Uyartım faktörü (Kexc)")}
                   value={fmt(manual.Kexc, 2)}
                 />
                 <KVRow
-                  label="Nüve toplam ağırlığı (Gfe)"
+                  label={tr("Nüve toplam ağırlığı (Gfe)")}
                   value={`${fmt(manual.Gfe, 0)} kg`}
                 />
                 <KVRow
-                  label="Boşta kayıp (P0) / Boşta akım (I0)"
-                  value={`${fmt(manual.P0, 0)} W / %${fmt(manual.I0, 2)}`}
+                  label={tr("Boşta kayıp (P0) / Boşta akım (I0)")}
+                  value={`${fmt(manual.P0, 0)} W / ${pct(fmt(manual.I0, 2))}`}
                 />
               </tbody>
             </table>
@@ -480,97 +481,97 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
             className="mt-1.5 pt-1 border-t text-[10px]"
             style={{ borderColor: "#E8EEF2", color: STEEL }}
           >
-            <span>Kademe genişlikleri: </span>
+            <span>{tr("Kademe genişlikleri:")}{" "}</span>
             <span style={{ fontFamily: MONO, color: INK }}>{stepWidthsText}</span>
           </div>
         </SectionBlock>
 
         {/* ---------------- 3. SARGILAR (AG ve YG Yan Yana) ---------------- */}
         <SectionBlock
-          title="Sargılar (AG ve YG Karşılaştırmalı)"
-          subtitle={`Nüve–AG: ${fmt(manual.aCoreLV, 1)} mm · AG–YG: ${fmt(
+          title={tr("Sargılar (AG ve YG Karşılaştırmalı)")}
+          subtitle={tr("Nüve–AG: {0} mm · AG–YG: {1} mm · AWF: {2} mm", fmt(manual.aCoreLV, 1), fmt(
             manual.gHVLV,
             1
-          )} mm · AWF: ${fmt(manual.AWF, 1)} mm`}
+          ), fmt(manual.AWF, 1))}
         >
           <table className="w-full text-[11px] border-collapse">
             <thead>
               <tr className="border-b" style={{ borderColor: LINE, color: STEEL }}>
-                <th className="py-1 pr-2 text-left font-semibold w-[40%]">Parametre</th>
+                <th className="py-1 pr-2 text-left font-semibold w-[40%]">{tr("Parametre")}</th>
                 <th className="py-1 px-2 text-right font-semibold w-[30%]">
-                  AG Sargısı (LV)
+                  {tr("AG Sargısı (LV)")}
                 </th>
                 <th className="py-1 pl-2 text-right font-semibold w-[30%]">
-                  YG Sargısı (HV)
+                  {tr("YG Sargısı (HV)")}
                 </th>
               </tr>
             </thead>
             <tbody>
               {[
-                ["İletken malzemesi", matLabel(manual.lvMat), matLabel(manual.hvMat)],
-                ["İletken tipi", condTypeLabel(safeInp.lvType), condTypeLabel(safeInp.hvType)],
+                [tr("İletken malzemesi"), matLabel(manual.lvMat), matLabel(manual.hvMat)],
+                [tr("İletken tipi"), condTypeLabel(safeInp.lvType), condTypeLabel(safeInp.hvType)],
                 [
-                  "Faz gerilimi (Vph)",
+                  tr("Faz gerilimi (Vph)"),
                   `${fmt(manual.V2ph, 1)} V`,
                   `${fmt(manual.V1ph, 0)} V`,
                 ],
                 [
-                  "Hat / Faz akımı (IL / Iph)",
+                  tr("Hat / Faz akımı (IL / Iph)"),
                   `${fmt(manual.I2L, 2)} / ${fmt(manual.I2ph, 2)} A`,
                   `${fmt(manual.I1L, 2)} / ${fmt(manual.I1ph, 2)} A`,
                 ],
                 [
-                  "Sarım sayısı (nominal / maks.)",
+                  tr("Sarım sayısı (nominal / maks.)"),
                   isPos(safeInp.T2) ? `${fmt(safeInp.T2, 0)}` : "–",
                   `${fmt(manual.T1r, 0)} / ${fmt(manual.T1max, 0)}`,
                 ],
                 [
-                  "İletken kesiti (A)",
+                  tr("İletken kesiti (A)"),
                   `${fmt(manual.A2, 2)} mm²`,
                   `${fmt(manual.A1, 2)} mm²`,
                 ],
                 [
-                  "Akım yoğunluğu (J)",
+                  tr("Akım yoğunluğu (J)"),
                   `${fmt(manual.d2, 2)} A/mm²`,
                   `${fmt(manual.d1, 2)} A/mm²`,
                 ],
                 [
-                  "Katman sayısı / kat başı tur",
+                  tr("Katman sayısı / kat başı tur"),
                   `${fmt(manual.lvLay, 0)} / ${fmt(manual.lvTpl, 0)}`,
                   `${fmt(manual.hvLay, 0)} / ${fmt(manual.hvTpl, 0)}`,
                 ],
                 [
-                  isOval ? "İç / Dış ölçü, dar×geniş" : "İç çap / Dış çap",
+                  isOval ? tr("İç / Dış ölçü, dar×geniş") : tr("İç çap / Dış çap"),
                   lvDiamText,
                   hvDiamText,
                 ],
                 [
-                  "Radyal kalınlık (Wr)",
+                  tr("Radyal kalınlık (Wr)"),
                   `${fmt(manual.W2r, 1)} mm`,
                   `${fmt(manual.W1r, 1)} mm`,
                 ],
                 [
-                  "Radyal soğutma kanalı (adet × gen.)",
+                  tr("Radyal soğutma kanalı (adet × gen.)"),
                   `${fmt(manual.nd2, 0)} × ${fmt(manual.wd2, 1)} mm`,
                   `${fmt(manual.nd1, 0)} × ${fmt(manual.wd1, 1)} mm`,
                 ],
                 [
-                  "İnşa / Mekanik / Manyetik boy",
+                  tr("İnşa / Mekanik / Manyetik boy"),
                   `${fmt(manual.hIns2, 0)} / ${fmt(manual.hMek2, 0)} / ${fmt(manual.hMan2, 0)} mm`,
                   `${fmt(manual.hIns1, 0)} / ${fmt(manual.hMek1, 0)} / ${fmt(manual.hMan1, 0)} mm`,
                 ],
                 [
-                  "Faz başı iletken uzunluğu",
+                  tr("Faz başı iletken uzunluğu"),
                   `${fmt(manual.len2, 1)} m`,
                   `${fmt(manual.len1, 1)} m`,
                 ],
                 [
-                  "Faz direnci (75°C)",
+                  tr("Faz direnci (75°C)"),
                   `${fmt(Number.isFinite(manual.R2) ? manual.R2 * 1000 : null, 3)} mΩ`,
                   `${fmt(Number.isFinite(manual.R1) ? manual.R1 * 1000 : null, 3)} mΩ`,
                 ],
                 [
-                  "İletken ağırlığı (3 faz)",
+                  tr("İletken ağırlığı (3 faz)"),
                   `${fmt(manual.Gcu2, 1)} kg`,
                   `${fmt(manual.Gcu1, 1)} kg`,
                 ],
@@ -593,71 +594,71 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
         {/* ---------------- 4. KAYIPLAR VE EMPEDANS & 5. KISA DEVRE ---------------- */}
         <div className="print-keep grid grid-cols-2 gap-3">
-          <SectionBlock title="Kayıplar ve Empedans" subtitle="75°C referans">
+          <SectionBlock title={tr("Kayıplar ve Empedans")} subtitle={tr("75°C referans")}>
             <table className="w-full text-[11px]">
               <tbody>
-                <KVRow label="Boşta kayıp (P0)" value={`${fmt(manual.P0, 0)} W`} />
-                <KVRow label="AG omik kayıp (P2R)" value={`${fmt(manual.P2R, 0)} W`} />
-                <KVRow label="YG omik kayıp (P1R)" value={`${fmt(manual.P1R, 0)} W`} />
-                <KVRow label="AG eddy kaybı (We2)" value={`${fmt(manual.We2, 0)} W`} />
-                <KVRow label="YG eddy kaybı (We1)" value={`${fmt(manual.We1, 0)} W`} />
-                <KVRow label="Dağınık / ek kayıp (Pstray)" value={`${fmt(manual.Pstray, 0)} W`} />
+                <KVRow label={tr("Boşta kayıp (P0)")} value={`${fmt(manual.P0, 0)} W`} />
+                <KVRow label={tr("AG omik kayıp (P2R)")} value={`${fmt(manual.P2R, 0)} W`} />
+                <KVRow label={tr("YG omik kayıp (P1R)")} value={`${fmt(manual.P1R, 0)} W`} />
+                <KVRow label={tr("AG eddy kaybı (We2)")} value={`${fmt(manual.We2, 0)} W`} />
+                <KVRow label={tr("YG eddy kaybı (We1)")} value={`${fmt(manual.We1, 0)} W`} />
+                <KVRow label={tr("Dağınık / ek kayıp (Pstray)")} value={`${fmt(manual.Pstray, 0)} W`} />
                 <KVRow
-                  label="Toplam yük kaybı (Pk)"
+                  label={tr("Toplam yük kaybı (Pk)")}
                   value={`${fmt(manual.Pk, 0)} W`}
                   tone={okPk === false ? BAD : INK}
                 />
-                <KVRow label="Toplam kayıp (P0 + Pk)" value={`${fmt(Ptot, 0)} W`} />
-                <KVRow label="Omik düşüm (Ur = Rpct)" value={`%${fmt(manual.Rpct, 3)}`} />
-                <KVRow label="Kaçak reaktans (Ux = X)" value={`%${fmt(manual.X, 2)}`} />
+                <KVRow label={tr("Toplam kayıp (P0 + Pk)")} value={`${fmt(Ptot, 0)} W`} />
+                <KVRow label={tr("Omik düşüm (Ur = Rpct)")} value={pct(fmt(manual.Rpct, 3))} />
+                <KVRow label={tr("Kaçak reaktans (Ux = X)")} value={pct(fmt(manual.X, 2))} />
                 <KVRow
-                  label="Kısa devre empedansı (Uk = Z)"
-                  value={`%${fmt(manual.Z, 2)}`}
+                  label={tr("Kısa devre empedansı (Uk = Z)")}
+                  value={pct(fmt(manual.Z, 2))}
                   tone={okZ === false ? BAD : INK}
                 />
                 <KVRow
-                  label={`Gerilim regülasyonu (cos φ = ${fmt(safeInp.pf ?? 1, 2)})`}
-                  value={`%${fmt(manual.reg, 2)}`}
+                  label={tr("Gerilim regülasyonu (cos φ = {0})", fmt(safeInp.pf ?? 1, 2))}
+                  value={pct(fmt(manual.reg, 2))}
                 />
               </tbody>
             </table>
           </SectionBlock>
 
           <SectionBlock
-            title="Kısa Devre"
-            subtitle={isPos(safeInp.tSC) ? `Süre: ${fmt(safeInp.tSC, 1)} s` : undefined}
+            title={tr("Kısa Devre")}
+            subtitle={isPos(safeInp.tSC) ? tr("Süre: {0} s", fmt(safeInp.tSC, 1)) : undefined}
           >
             <table className="w-full text-[11px]">
               <tbody>
                 <KVRow
-                  label="Simetrik KD akımı, RMS (AG / YG)"
+                  label={tr("Simetrik KD akımı, RMS (AG / YG)")}
                   value={`${fmt(manual.Isc2, 0)} / ${fmt(manual.Isc1, 0)} A`}
                 />
                 <KVRow
-                  label="Asimetrik tepe KD akımı (AG / YG)"
+                  label={tr("Asimetrik tepe KD akımı (AG / YG)")}
                   value={`${fmt(manual.IscPeak2, 0)} / ${fmt(manual.IscPeak1, 0)} A`}
                 />
                 <KVRow
-                  label="Asimetri çarpanı (K√2)"
+                  label={tr("Asimetri çarpanı (K√2)")}
                   value={fmt(manual.kFactor, 2)}
                 />
                 <KVRow
-                  label="KD akım yoğunluğu (AG / YG)"
+                  label={tr("KD akım yoğunluğu (AG / YG)")}
                   value={`${fmt(manual.J2, 1)} / ${fmt(manual.J1, 1)} A/mm²`}
                 />
                 <KVRow
-                  label="KD son sıcaklığı (AG / YG)"
+                  label={tr("KD son sıcaklığı (AG / YG)")}
                   value={`${fmt(manual.th2, 0)} / ${fmt(manual.th1, 0)} °C`}
                   tone={
                     manual.th2 > manual.scLimLV || manual.th1 > manual.scLimHV ? BAD : OK
                   }
                 />
                 <KVRow
-                  label="KD sıcaklık sınırı (AG / YG)"
+                  label={tr("KD sıcaklık sınırı (AG / YG)")}
                   value={`${fmt(manual.scLimLV, 0)} / ${fmt(manual.scLimHV, 0)} °C`}
                 />
                 <KVRow
-                  label="Hoop gerilmesi (AG / YG)"
+                  label={tr("Hoop gerilmesi (AG / YG)")}
                   value={`${fmt(manual.hoop2, 0)} / ${fmt(manual.hoop1, 0)} kg/cm²`}
                   tone={
                     manual.hoop2 > manual.hoopLimLV || manual.hoop1 > manual.hoopLimHV
@@ -666,23 +667,23 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                   }
                 />
                 <KVRow
-                  label="Hoop gerilme sınırı (AG / YG)"
+                  label={tr("Hoop gerilme sınırı (AG / YG)")}
                   value={`${fmt(manual.hoopLimLV, 0)} / ${fmt(manual.hoopLimHV, 0)} kg/cm²`}
                 />
                 {manual.bara && (
                   <>
                     <KVRow
-                      label={`Bara (${manual.bara.winding}, ${manual.bara.mat}, ${manual.bara.n}×)`}
+                      label={tr("Bara ({0}, {1}, {2}×)", tr(manual.bara.winding), manual.bara.mat, manual.bara.n)}
                       value={`Ir=${fmt(manual.bara.Irated, 0)} / ~${fmt(manual.bara.Iperm, 0)} A`}
                       tone={manual.bara.permOK ? INK : BAD}
                     />
                     <KVRow
-                      label="Bara KD sıcaklığı / doğal frekans"
+                      label={tr("Bara KD sıcaklığı / doğal frekans")}
                       value={`${fmt(manual.bara.thetaSC, 0)}°C / ${fmt(manual.bara.fn, 0)} Hz`}
                       tone={manual.bara.scOK && manual.bara.freqOK ? INK : BAD}
                     />
                     <KVRow
-                      label="Bara eğilme gerilmesi / sınır"
+                      label={tr("Bara eğilme gerilmesi / sınır")}
                       value={`${fmt(manual.bara.fs, 0)} / ${fmt(manual.bara.stressLim, 0)} kg/cm²`}
                       tone={manual.bara.stressOK ? INK : BAD}
                     />
@@ -696,111 +697,111 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
         {/* ---------------- 6. ISIL VE KAZAN/SOĞUTMA & 7. SES ---------------- */}
         <div className="print-keep grid grid-cols-2 gap-3">
           <SectionBlock
-            title="Isıl ve Kazan / Soğutma"
-            subtitle={safeInp.cool === "rad" ? "ONAN · Radyatörlü" : "ONAN · Dalga duvarlı"}
+            title={tr("Isıl ve Kazan / Soğutma")}
+            subtitle={safeInp.cool === "rad" ? tr("ONAN · Radyatörlü") : tr("ONAN · Dalga duvarlı")}
           >
             <table className="w-full text-[11px]">
               <tbody>
                 <KVRow
-                  label="Ortam / üst yağ / sargı artışı"
+                  label={tr("Ortam / üst yağ / sargı artışı")}
                   value={`${fmt(safeInp.ta, 0)}°C / ${fmt(safeInp.dto, 0)} K / ${fmt(
                     safeInp.dtw,
                     0
                   )} K`}
                 />
                 <KVRow
-                  label="Sargı–yağ gradyanı (AG / YG)"
+                  label={tr("Sargı–yağ gradyanı (AG / YG)")}
                   value={`${fmt(manual.g2, 1)} K / ${fmt(manual.g1, 1)} K`}
                   tone={Math.max(manual.g1, manual.g2) > manual.gLimit ? BAD : OK}
                 />
                 <KVRow
-                  label="İzin verilen gradyan sınırı"
+                  label={tr("İzin verilen gradyan sınırı")}
                   value={`${fmt(manual.gLimit, 1)} K`}
                 />
                 <KVRow
-                  label="Kazan iç ebatları (TL × TW × TH)"
+                  label={tr("Kazan iç ebatları (TL × TW × TH)")}
                   value={`${fmt(manual.TL, 0)} × ${fmt(manual.TW, 0)} × ${fmt(manual.TH, 0)} mm`}
                 />
                 <KVRow
-                  label="Yağ yüksekliği (Hoil) / sac kalınlığı"
+                  label={tr("Yağ yüksekliği (Hoil) / sac kalınlığı")}
                   value={`${fmt(manual.Hoil, 0)} mm / ${fmt(manual.tankPlateT, 1)} mm`}
                 />
                 {safeInp.cool === "rad" ? (
                   <KVRow
-                    label="Radyatör panel sayısı (nRad)"
-                    value={`${fmt(manual.nRad, 0)} adet`}
+                    label={tr("Radyatör panel sayısı (nRad)")}
+                    value={tr("{0} adet", fmt(manual.nRad, 0))}
                   />
                 ) : (
                   <>
                     <KVRow
-                      label="Dalga sayısı / derinlik / yükseklik"
-                      value={`${fmt(manual.finN, 0)} ad. / ${fmt(manual.finDUsed, 0)} × ${fmt(
+                      label={tr("Dalga sayısı / derinlik / yükseklik")}
+                      value={tr("{0} ad. / {1} × {2} mm", fmt(manual.finN, 0), fmt(manual.finDUsed, 0), fmt(
                         manual.finH,
                         0
-                      )} mm`}
+                      ))}
                     />
                     <KVRow
-                      label="Dalga duvar kapasitesi / marj"
+                      label={tr("Dalga duvar kapasitesi / marj")}
                       value={`${fmt(manual.finCap, 0)} W (${
-                        manual.coolMargin != null ? `%${fmt(manual.coolMargin, 1)}` : "–"
+                        manual.coolMargin != null ? pct(fmt(manual.coolMargin, 1)) : "–"
                       })`}
                       tone={manual.coolMargin != null && manual.coolMargin < 0 ? BAD : OK}
                     />
                   </>
                 )}
                 <KVRow
-                  label="Yalıtım yağı tipi"
+                  label={tr("Yalıtım yağı tipi")}
                   value={
                     manual.oilInfo?.tip
-                      ? `${manual.oilInfo.tip} (ρ=${manual.oilInfo.rho} g/cm³)`
-                      : safeInp.oilType || "–"
+                      ? `${tr(manual.oilInfo.tip)} (ρ=${manual.oilInfo.rho} g/cm³)`
+                      : tr(safeInp.oilType || "–")
                   }
                 />
                 <KVRow
-                  label="Yağ hacmi (Voil) / ağırlığı (Goil)"
+                  label={tr("Yağ hacmi (Voil) / ağırlığı (Goil)")}
                   value={`${fmt(manual.Voil, 0)} L / ${fmt(manual.Goil, 0)} kg`}
                 />
-                <KVRow label="Genleşme sistemi" value={expLabel(safeInp.exp)} />
+                <KVRow label={tr("Genleşme sistemi")} value={expLabel(safeInp.exp)} />
                 {safeInp.exp === "depo" && manual.Vcons != null && (
-                  <KVRow label="Genleşme hacmi (Vcons)" value={`${fmt(manual.Vcons, 1)} L`} />
+                  <KVRow label={tr("Genleşme hacmi (Vcons)")} value={`${fmt(manual.Vcons, 1)} L`} />
                 )}
                 {safeInp.exp === "gaz" && manual.dP != null && (
                   <KVRow
-                    label="Gaz yastığı basınç artışı (dP)"
+                    label={tr("Gaz yastığı basınç artışı (dP)")}
                     value={`${fmt(manual.dP, 2)} kg/cm²`}
                     tone={manual.dP > 0.5 ? BAD : OK}
                   />
                 )}
                 <KVRow
-                  label="Boyanacak toplam yüzey alanı"
+                  label={tr("Boyanacak toplam yüzey alanı")}
                   value={`${fmt(manual.paintArea, 1)} m²`}
                 />
               </tbody>
             </table>
           </SectionBlock>
 
-          <SectionBlock title="Ses (Akustik)" subtitle="IEC 60076-10 yaklaşımı">
+          <SectionBlock title={tr("Ses (Akustik)")} subtitle={tr("IEC 60076-10 yaklaşımı")}>
             <table className="w-full text-[11px]">
               <tbody>
-                <KVRow label="Nüve ses gücü (LwCore)" value={`${fmt(manual.LwCore, 1)} dB(A)`} />
+                <KVRow label={tr("Nüve ses gücü (LwCore)")} value={`${fmt(manual.LwCore, 1)} dB(A)`} />
                 <KVRow
-                  label="Sargı ses gücü, %100 yük (LwWind)"
+                  label={tr("Sargı ses gücü, %100 yük (LwWind)")}
                   value={`${fmt(manual.LwWind, 1)} dB(A)`}
                 />
                 {manual.LWAFan != null && (
                   <KVRow
-                    label={`Fan ses gücü (${manual.fanCount} adet)`}
+                    label={tr("Fan ses gücü ({0} adet)", manual.fanCount)}
                     value={`${fmt(manual.LWAFan, 1)} dB(A)`}
                   />
                 )}
                 <KVRow
-                  label="Toplam ses gücü, %100 yük (LwA)"
+                  label={tr("Toplam ses gücü, %100 yük (LwA)")}
                   value={`${fmt(manual.LwA, 1)} dB(A)`}
                 />
                 <KVRow
-                  label="Ses basıncı seviyesi (LpA)"
+                  label={tr("Ses basıncı seviyesi (LpA)")}
                   value={`${fmt(manual.LpA, 1)} dB(A)${
-                    LPAg != null ? ` (garanti ≤ ${fmt(LPAg, 1)})` : ""
+                    LPAg != null ? tr(" (garanti ≤ {0})", fmt(LPAg, 1)) : ""
                   }`}
                   tone={manual.LpaOK === false ? BAD : INK}
                 />
@@ -810,14 +811,14 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
             {Array.isArray(manual.noiseByLoad) && manual.noiseByLoad.length > 0 && (
               <div className="mt-2 pt-1.5 border-t" style={{ borderColor: "#E8EEF2" }}>
                 <p className="text-[10px] font-semibold mb-1" style={{ color: STEEL }}>
-                  Yük Oranına Göre Ses Seviyesi
+                  {tr("Yük Oranına Göre Ses Seviyesi")}
                 </p>
                 <table className="w-full text-[10.5px]">
                   <thead>
                     <tr style={{ color: STEEL }}>
-                      <th className="pb-0.5 text-left font-medium">Yük</th>
-                      <th className="pb-0.5 text-right font-medium">Sargı Lw (dB)</th>
-                      <th className="pb-0.5 text-right font-medium">Toplam LwA (dB)</th>
+                      <th className="pb-0.5 text-left font-medium">{tr("Yük")}</th>
+                      <th className="pb-0.5 text-right font-medium">{tr("Sargı Lw (dB)")}</th>
+                      <th className="pb-0.5 text-right font-medium">{tr("Toplam LwA (dB)")}</th>
                       <th className="pb-0.5 text-right font-medium">LpA (dB)</th>
                     </tr>
                   </thead>
@@ -825,7 +826,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                     {manual.noiseByLoad.map((n, idx) => (
                       <tr key={idx} className="border-t" style={{ borderColor: "#F0F4F7" }}>
                         <td className="py-[2px]" style={{ color: STEEL }}>
-                          %{fmt(n.k * 100, 0)}
+                          {pct(fmt(n.k * 100, 0))}
                         </td>
                         <td className="py-[2px] text-right" style={{ fontFamily: MONO }}>
                           {fmt(n.LwWind, 1)}
@@ -847,28 +848,28 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
 
         {/* ---------------- 8. AĞIRLIK VE MALİYET ---------------- */}
         <SectionBlock
-          title="Ağırlık ve Maliyet Dökümü"
+          title={tr("Ağırlık ve Maliyet Dökümü")}
           subtitle={
-            activeWeight != null ? `Aktif kısım ağırlığı: ${fmt(activeWeight, 0)} kg` : undefined
+            activeWeight != null ? tr("Aktif kısım ağırlığı: {0} kg", fmt(activeWeight, 0)) : undefined
           }
         >
           <table className="w-full text-[11px] border-collapse">
             <thead>
               <tr className="border-b" style={{ borderColor: LINE, color: STEEL }}>
-                <th className="py-1 pr-2 text-left font-semibold">Kalem</th>
-                <th className="py-1 px-2 text-right font-semibold">Ağırlık (kg)</th>
-                <th className="py-1 px-2 text-right font-semibold">Birim Fiyat ({cur}/kg)</th>
-                <th className="py-1 pl-2 text-right font-semibold">Tutar ({cur})</th>
+                <th className="py-1 pr-2 text-left font-semibold">{tr("Kalem")}</th>
+                <th className="py-1 px-2 text-right font-semibold">{tr("Ağırlık (kg)")}</th>
+                <th className="py-1 px-2 text-right font-semibold">{tr("Birim Fiyat ({0}/kg)", cur)}</th>
+                <th className="py-1 pl-2 text-right font-semibold">{tr("Tutar ({0})", cur)}</th>
               </tr>
             </thead>
             <tbody>
               {[
-                ["Nüve çeliği (Gfe)", manual.Gfe, priceFe, costFe],
-                [`AG iletkeni — ${matLabel(manual.lvMat)} (Gcu2)`, manual.Gcu2, priceLV, costLV],
-                [`YG iletkeni — ${matLabel(manual.hvMat)} (Gcu1)`, manual.Gcu1, priceHV, costHV],
-                ["Yalıtım yağı (Goil)", manual.Goil, priceOil, costOil],
-                ["Kazan çeliği (Gtank)", manual.Gtank, priceSteel, costSteel],
-                ["Soğutucu / dalga duvar (Grad)", manual.Grad, priceRad, costRad],
+                [tr("Nüve çeliği (Gfe)"), manual.Gfe, priceFe, costFe],
+                [tr("AG iletkeni — {0} (Gcu2)", matLabel(manual.lvMat)), manual.Gcu2, priceLV, costLV],
+                [tr("YG iletkeni — {0} (Gcu1)", matLabel(manual.hvMat)), manual.Gcu1, priceHV, costHV],
+                [tr("Yalıtım yağı (Goil)"), manual.Goil, priceOil, costOil],
+                [tr("Kazan çeliği (Gtank)"), manual.Gtank, priceSteel, costSteel],
+                [tr("Soğutucu / dalga duvar (Grad)"), manual.Grad, priceRad, costRad],
               ].map(([name, w, uPrice, itemCost], idx) => (
                 <tr key={idx} className="border-t" style={{ borderColor: "#E8EEF2" }}>
                   <td className="py-[3px] pr-2" style={{ color: STEEL }}>
@@ -890,7 +891,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
               ))}
               <tr className="border-t-2 font-bold" style={{ borderColor: INK }}>
                 <td className="py-1 pr-2" style={{ color: INK }}>
-                  TOPLAM TRAFO AĞIRLIĞI / HAM MALZEME MALİYETİ
+                  {tr("TOPLAM TRAFO AĞIRLIĞI / HAM MALZEME MALİYETİ")}
                 </td>
                 <td className="py-1 px-2 text-right" style={{ fontFamily: MONO }}>
                   {totalWeight != null ? `${fmt(totalWeight, 0)} kg` : "–"}
@@ -906,7 +907,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                 <>
                   <tr className="border-t" style={{ borderColor: "#E8EEF2" }}>
                     <td className="py-[3px] pr-2" style={{ color: STEEL }} colSpan={3}>
-                      Kayıp bedeli: A·P0 + B·Pk (A = {fmt(safePrices.capA, 2)}, B = {fmt(safePrices.capB, 2)} {cur}/W)
+                      {tr("Kayıp bedeli: A·P0 + B·Pk (A = {0}, B = {1} {2}/W)", fmt(safePrices.capA, 2), fmt(safePrices.capB, 2), cur)}
                     </td>
                     <td className="py-[3px] pl-2 text-right" style={{ fontFamily: MONO }}>
                       {`${cur}${fmt(lossCost(manual, safePrices), 2)}`}
@@ -914,7 +915,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                   </tr>
                   <tr className="border-t-2 font-bold" style={{ borderColor: INK }}>
                     <td className="py-1 pr-2" style={{ color: INK }} colSpan={3}>
-                      TOPLAM SAHİP OLMA MALİYETİ (TOC)
+                      {tr("TOPLAM SAHİP OLMA MALİYETİ (TOC)")}
                     </td>
                     <td className="py-1 pl-2 text-right" style={{ fontFamily: MONO, color: INK }}>
                       {`${cur}${fmt(resolvedCost + lossCost(manual, safePrices), 2)}`}
@@ -929,15 +930,15 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
         {/* ---------------- 9. VERİM TABLOSU & 10. KADEME / ORAN TABLOSU ---------------- */}
         <div className="print-keep grid grid-cols-2 gap-3">
           <SectionBlock
-            title="Verim Tablosu"
+            title={tr("Verim Tablosu")}
             subtitle={`cos φ = ${fmt(safeInp.pf ?? 1, 2)} · 75°C`}
           >
             <table className="w-full text-[11px] border-collapse">
               <thead>
                 <tr className="border-b" style={{ borderColor: LINE, color: STEEL }}>
-                  <th className="py-1 pr-2 text-left font-semibold">Yük Oranı</th>
-                  <th className="py-1 px-2 text-right font-semibold">Toplam Kayıp (W)</th>
-                  <th className="py-1 pl-2 text-right font-semibold">Verim (%)</th>
+                  <th className="py-1 pr-2 text-left font-semibold">{tr("Yük Oranı")}</th>
+                  <th className="py-1 px-2 text-right font-semibold">{tr("Toplam Kayıp (W)")}</th>
+                  <th className="py-1 pl-2 text-right font-semibold">{tr("Verim (%)")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -949,7 +950,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                   return (
                     <tr key={idx} className="border-t" style={{ borderColor: "#E8EEF2" }}>
                       <td className="py-[3px] pr-2" style={{ color: STEEL }}>
-                        %{fmt(e.k * 100, 0)} yük
+                        {tr("%{0} yük", fmt(e.k * 100, 0))}
                       </td>
                       <td className="py-[3px] px-2 text-right" style={{ fontFamily: MONO }}>
                         {fmt(loadLoss, 0)}
@@ -958,7 +959,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                         className="py-[3px] pl-2 text-right font-semibold"
                         style={{ fontFamily: MONO }}
                       >
-                        %{fmt(e.eta, 3)}
+                        {pct(fmt(e.eta, 3))}
                       </td>
                     </tr>
                   );
@@ -968,16 +969,16 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
           </SectionBlock>
 
           <SectionBlock
-            title="Kademe / Oran Tablosu"
-            subtitle={`Maks. oran hatası: %${fmt(manual.maxRatioErr, 3)}`}
+            title={tr("Kademe / Oran Tablosu")}
+            subtitle={tr("Maks. oran hatası: %{0}", fmt(manual.maxRatioErr, 3))}
           >
             <table className="w-full text-[11px] border-collapse">
               <thead>
                 <tr className="border-b" style={{ borderColor: LINE, color: STEEL }}>
-                  <th className="py-1 pr-2 text-left font-semibold">Kademe</th>
-                  <th className="py-1 px-2 text-right font-semibold">YG Hat (V)</th>
-                  <th className="py-1 px-2 text-right font-semibold">YG Tur</th>
-                  <th className="py-1 pl-2 text-right font-semibold">Oran Hatası</th>
+                  <th className="py-1 pr-2 text-left font-semibold">{tr("Kademe")}</th>
+                  <th className="py-1 px-2 text-right font-semibold">{tr("YG Hat (V)")}</th>
+                  <th className="py-1 px-2 text-right font-semibold">{tr("YG Tur")}</th>
+                  <th className="py-1 pl-2 text-right font-semibold">{tr("Oran Hatası")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -992,7 +993,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                     >
                       <td className="py-[3px] pr-2" style={{ color: isNom ? INK : STEEL }}>
                         {idx + 1}
-                        {isNom ? " (Nom.)" : ""}
+                        {isNom ? tr(" (Nom.)") : ""}
                       </td>
                       <td className="py-[3px] px-2 text-right" style={{ fontFamily: MONO }}>
                         {fmt(tp.uL, 0)}
@@ -1007,7 +1008,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
                           color: tp.err > 0.5 ? BAD : INK,
                         }}
                       >
-                        %{fmt(tp.err, 3)}
+                        {pct(fmt(tp.err, 3))}
                       </td>
                     </tr>
                   );
@@ -1018,10 +1019,10 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
         </div>
 
         {/* ---------------- 11. KISIT İHLALLERİ (r.viol) ---------------- */}
-        <SectionBlock title="Kısıt ve Uygunluk Kontrolü">
+        <SectionBlock title={tr("Kısıt ve Uygunluk Kontrolü")}>
           {allOk ? (
             <p className="m-0 font-semibold text-xs" style={{ color: OK }}>
-              Tüm kısıtlar sağlanıyor
+              {tr("Tüm kısıtlar sağlanıyor")}
             </p>
           ) : (
             <ul className="m-0 pl-4 list-disc flex flex-col gap-0.5 text-[11px]" style={{ color: BAD }}>
@@ -1038,8 +1039,7 @@ export default function FullReport({ manual, inp, prices, cost, preview = false,
         className="mt-4 pt-2 border-t text-[10px] text-center"
         style={{ borderColor: LINE, color: STEEL }}
       >
-        Bu rapor bir ön tasarım hesabıdır; üretim onayı için yetkili bir tasarım mühendisince
-        doğrulanmalıdır.
+        {tr("Bu rapor bir ön tasarım hesabıdır; üretim onayı için yetkili bir tasarım mühendisince doğrulanmalıdır.")}
       </footer>
     </div>
   );
