@@ -473,8 +473,7 @@ function computeDesign(inp) {
     r.Goil += r.Vcons * 0.4 * oil.rho;
   }
 
-  // Tank sac kalınlığı — önceden 5mm sabitti, artık girilebilir (üretim
-  // belgesindeki gerçek tank kalınlığına göre kalibre etmek için).
+  // Tank sac kalınlığı — girilebilir; boşsa 5 mm kabul edilir.
   const tankPlateT = inp.tankPlateT > 0 ? inp.tankPlateT : 5;
   const wSide = (2 * (r.TW / 1000 + r.TL / 1000) * (r.TH / 1000) * 7850 * tankPlateT) / 1000;
   r.tankPlateT = tankPlateT;
@@ -484,11 +483,9 @@ function computeDesign(inp) {
    * Tank zarfı (4 duvar + üst kapak + taban) düz yüzey olarak hesaplanır.
    * Dalga duvarlı (cool="fin") modda, kıvrımdan gelen EK gelişmiş yüzey de
    * eklenir: kapasite hesabında kullanılan "2×finD×finH×finN" terimi temel
-   * alınıp, elle kalibre edilebilen bir çarpanla (paintDevMult) ölçeklenir —
-   * gerçek bir üretim örneğinde (dalga profili, 240mm fin, 45mm adım) bu
-   * çarpanın ~6–7 civarı olduğu görüldü (basit iki-yüzeyli varsayımdan çok
-   * daha fazla gelişmiş yüzey var), ama bu TEK örnekten kalibre edildi —
-   * kesin bir standart formül değil, elle ayarlanabilir bir yaklaşım. */
+   * alınıp elle ayarlanabilen bir çarpanla (paintDevMult) ölçeklenir. Varsayılan
+   * 1 basit iki yüzeyli kabuldür; kesin bir standart formül değildir, gerçek dalga
+   * profiline göre kullanıcı belirler. */
   const envelopeArea = (2 * (r.TL + r.TW) * r.TH + 2 * r.TL * r.TW) / 1e6;
   const paintDevMult = Math.max(0, inp.paintDevMult ?? 1);
   const finPaintExtra = cool === "fin" ? (paintDevMult * 2 * r.finDUsed * r.finH * r.finN) / 1e6 : 0;
