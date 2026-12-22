@@ -6,7 +6,7 @@ import { fmt, TR } from "./controls.jsx";
 import { tr, pct } from "../i18n/index.js";
 
 /* ---- RADYAL YAPI TABLOSU (içten dışa) ----
- * Satırlar motorda (computeDesign → r.radialRows) belge konvansiyonuyla üretilir:
+ * Satırlar motorda (computeDesign → r.radialRows) üretilir:
  * "Ekleme" sütunu o yöndeki TOPLAM büyümedir (geniş/dar farklıysa "G/D" olarak
  * gösterilir, örn. 12/6); "Dar" ve "Geniş" o satır işlendikten sonraki dış
  * ölçülerdir. Sonda AWF (bobinler arası boşluk = faz–faz) ve A(ES) (iki bobin
@@ -176,8 +176,7 @@ export function GettingStarted({ onLoadExample }) {
 }
 
 /* ---- TASARIM KİMLİK KARTI (yazdırılabilir özet) ----
- * Üretim föylerindeki "tasarım belgesi" başlık tablosuna benzer özet kart
- * formatına benzer, tek bakışta garanti/hesap/tolerans/sapma özeti. "Yazdır"
+ * Tek bakışta garanti/hesap/tolerans/sapma özeti. "Yazdır"
  * butonu yalnızca bu kartı yazdırır (id="print-card" + @media print kuralı). */
 export function DesignIdCard({ manual, inp }) {
   if (!manual) return null;
@@ -469,8 +468,7 @@ export function TankTopView({ manual }) {
 }
 
 /* ---- KAZAN YANDAN GÖRÜNÜM + DALGA DUVAR PANELLERİ ----
- * Üretim belgesindeki "Dalga Duvar Üretim Sayfası" formatına benzer: kazan
- * yandan görünümü (yağ seviyesi + dalga duvar kuşağı) üstte, uzun/kısa kenar
+ * Kazan yandan görünümü (yağ seviyesi + dalga duvar kuşağı) üstte, uzun/kısa kenar
  * panel detayları (fin sayısı, adımı, derinliği, yüksekliği ölçülü) altta.
  * Sadece cool==="fin" (dalga duvarlı kazan) modunda ve finN>0 iken görünür.
  * Girdi panelindeki finD/finPitch/finT/finCover override'ları buradaki
@@ -496,7 +494,7 @@ export function CoolingTankView({ manual }) {
   // Panel detayları — bir panelde N fin, marginX ortalar
   const panelSvg = (length, n, keyBase) => {
     const h = finH;
-    // "olcu" modunda gerçek çerçeve payı kullanılır (üretim sayfasındaki gibi);
+    // "olcu" modunda gerçek çerçeve payı kullanılır;
     // "oran" modunda çizim için ortalanmış bir pay yaklaşımı kullanılır.
     const marginX = finSizeMode === "olcu" ? Math.max(0, finFrame || 0)
       : Math.max(0, (length - (n > 0 ? (n - 1) * finPitch + finDUsed : 0)) / 2);

@@ -640,7 +640,7 @@ export default function TrafoTasarimStudyosu() {
                       <Sel label={tr("Basamak sayısı")} value={inp.nSteps} onChange={(v) => set("nSteps")(+v)} options={[5, 7, 9, 11].map((n) => ({ v: n, t: tr("{0} basamak", n) }))} />
                     )}
                     <Txt label={tr("Kademe genişlikleri (elle)")} {...bind("stepWidthsManual")}
-                         note={tr("Geniş→dar, virgülle: \"200,180,160,140,120\". Boşsa formülden (10mm yuvarlanmış) türetilir. Asimetrikte AG tarafı listenin ilk (en geniş) N tanesini kullanır — YG'deki fazladan dar kademe otomatik düşer, tıpkı üretim tablondaki gibi")} />
+                         note={tr("Geniş→dar, virgülle: \"200,180,160,140,120\". Boşsa formülden (10mm yuvarlanmış) türetilir. Asimetrikte AG tarafı listenin ilk (en geniş) N tanesini kullanır — YG'deki fazladan dar kademe otomatik düşer")} />
                     <Num label={tr("Net kesit (elle, son çare)")} unit="mm²" {...bind("AnetOverride")} step={100}
                          note={tr("0 = kademe modelinden (yukarıdaki genişlikler + sac kalınlığına göre laminasyon yuvarlaması ile) otomatik")} />
                     <SubHeader>{tr("Step-Lap & Takozlar")}</SubHeader>
@@ -752,9 +752,9 @@ export default function TrafoTasarimStudyosu() {
                       <Num label={tr("Sac kalınlığı")} unit="mm" {...bind("finT")} step={0.1} />
                       <Sel label={tr("Dalga sayısı hesap yöntemi")} {...bind("finSizeMode")}
                            options={[{ v: "oran", t: tr("Kaplama oranı (eski/varsayılan)") }, { v: "olcu", t: tr("Ölçü bazlı (çerçeve payı)") }]}
-                           note={tr("'Ölçü bazlı' seçilirse Grad/finCap sayıları değişir — üretim sayfandaki gibi her kenar (kenar boyu−2×çerçeve)/pitch ile hesaplanır")} />
+                           note={tr("'Ölçü bazlı' seçilirse Grad/finCap sayıları değişir — her kenar (kenar boyu−2×çerçeve)/pitch ile hesaplanır")} />
                       {inp.finSizeMode === "olcu" ? (
-                        <Num label={tr("Çerçeve payı")} unit="mm" {...bind("finFrame")} step={5} note={tr("Panelin iki ucundaki fin içermeyen kenar payı (üretim sayfanda 80mm)")} />
+                        <Num label={tr("Çerçeve payı")} unit="mm" {...bind("finFrame")} step={5} note={tr("Panelin iki ucundaki fin içermeyen kenar payı")} />
                       ) : (
                         <Num label={tr("Çevre kaplama oranı")} unit="" {...bind("finCover")} step={0.01} />
                       )}

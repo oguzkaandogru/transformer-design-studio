@@ -31,9 +31,8 @@ function coreLossAtB(matKey, B) {
   const lo = b < 1.6 ? 1.5 : 1.6, hi = lo === 1.5 ? 1.6 : 1.7;
   return m.w[lo] + (m.w[hi] - m.w[lo]) * (b - lo) / 0.1;
 }
-/* Yoğunluk (g/cm³, 20°C) değerleri kullanıcının yağ sınıflandırma tablosundan
- * (üretici veri sayfaları) — gerçek/ölçülmüş, tahmini değil. Isıl genleşme
- * katsayısı (alpha) tablo'da yoktu; tip bazında literatürdeki tipik değerle
+/* Yoğunluk (g/cm³, 20°C) değerleri üretici veri sayfalarına dayanır. Isıl genleşme
+ * katsayısı (alpha) tip bazında literatürdeki tipik değerle
  * (mineral/doğal ester/sentetik ester) atandı — bu kısım tahmini, ürüne özel
  * doğrulanmadı. İlk 3 satır (jenerik tip ortalamaları) geriye dönük uyum için
  * korundu — mevcut tasarımların oilType değeri bunlara işaret ediyor olabilir. */
@@ -41,7 +40,7 @@ const OILS = {
   "Mineral yağ (genel, IEC 60296)": { rho: 0.88, alpha: 0.000718, tip: "Mineral" },
   "Doğal ester (genel, IEC 62770)": { rho: 0.92, alpha: 0.00074, tip: "Doğal Ester" },
   "Sentetik ester (genel, IEC 61099)": { rho: 0.97, alpha: 0.00075, tip: "Sentetik Ester" },
-  // Marka/model bazlı — kullanıcının yağ veritabanı dosyasından
+  // Marka/model bazlı
   "Shell Diala S4 ZX-I": { rho: 0.805, alpha: 0.000718, tip: "Mineral", standart: "IEC 60296 Type A", bkvKV: 78, viskoz: 9.6, flashC: 191, pourC: -42 },
   "ExxonMobil Univolt TO (EU)": { rho: 0.895, alpha: 0.000718, tip: "Mineral", standart: "IEC 60296 Type A", bkvKV: 80, viskoz: 8.06, flashC: 135, pourC: -40 },
   "Hyvolt Poweroil TO 1020 60HX": { rho: 0.828, alpha: 0.000718, tip: "Mineral", standart: "IEC 60296 Type A", bkvKV: 76, viskoz: 8.1, flashC: 135, pourC: -48 },

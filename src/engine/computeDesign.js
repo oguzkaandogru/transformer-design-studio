@@ -68,7 +68,7 @@ function computeDesign(inp) {
   /* ---- SİMETRİK / ASİMETRİK NÜVE ----
    * Asimetrik: baranın geçtiği (AG) taraf, bara kalınlığına yer açmak için daha
    * az kademeli dizilir. Girdi, YARIM kesitteki kademe sayısıdır (ana kademe dahil;
-   * örn. üretim dosyasındaki YG 5 kademe / AG 4 kademe). Hesap, her yarım için
+   * örn. YG 5 kademe / AG 4 kademe). Hesap, her yarım için
    * eşdeğer simetrik kesitin (2n−1 kademe) yarısı alınarak yapılır. */
   const isAsym = inp.coreSym === "asim";
   const nHalf = (n) => STEP_FACTORS[2 * Math.round(n) - 1] ? 2 * Math.round(n) - 1 : nSteps;
@@ -77,7 +77,7 @@ function computeDesign(inp) {
   // r.stepLap için tekrar kullanılır.
   const lamT = coreMatOf(coreMat)?.t ?? (inp.lamTManual > 0 ? inp.lamTManual : 0);
   const stepLap = (inp.stepLapJoint || "steplap") !== "normal";
-  // Kademe genişlikleri elle girilebilir: üretimde kullanılan gerçek (kalıp
+  // Kademe genişlikleri elle girilebilir: üreticinin kullandığı (kalıp
   // setine göre yuvarlanmış) genişlikler, formülden türeyen 10mm'lik
   // yuvarlamadan farklı olabilir. Liste geniş→dar sıralanır; asimetrik modda
   // AG tarafı listenin sadece geniş uçtaki nStepsAG kadarını (en küçük/dar
@@ -138,7 +138,7 @@ function computeDesign(inp) {
   r.maxRatioErr = Math.max(...r.taps.map((t) => t.err));
 
   /* ---- BOY MODELİ: İnşa boyu ORTAK, AG belirler ----
-   * Kullanıcının belge mantığı: AG sargısı inşa boyunu sabitler; YG'nin kata
+   * AG sargısı inşa boyunu sabitler; YG'nin kata
    * sığan sipiri, mekanik ve manyetik boyu bu ortak inşa boyundan türetilir.
    *  - Folyo AG:  girilen boy = folyo genişliği (Mek = Man); İnşa = boy + 2·kenar bandı.
    *  - Emaye AG:  girilen boy = sarıma ayrılan boy; İnşa = fiili sarılan boy + 2·kenar.
@@ -168,15 +168,15 @@ function computeDesign(inp) {
    * Sarım yönü tersine döndüğünde üst üste gelen iki telin arasındaki gerilim
    * farkı ≈ Vt × 2 × (kattaki sipir sayısı) olur (yaygın pratiğin basitleştirilmiş
    * hâli — daha tam formüller ayrıca test/anma gerilimi oranı ve iletken
-   * yalıtımı payı da içerir, K=4500–5500 V/mm aralığında; burada kullanıcının
-   * kendi işletme pratiğindeki basit gerilim/katsayı kuralı uygulanıyor).
+   * yalıtımı payı da içerir, K=4500–5500 V/mm aralığında; burada
+   * basit gerilim/katsayı kuralı uygulanıyor).
    * Bu SADECE bilgilendirici bir ÖNERİ — i2/hvLay girdilerini otomatik DEĞİŞTİRMEZ,
    * kullanıcı gerçek (elle girilen) değerle karşılaştırıp isterse günceller. */
   const kIzoDiv = inp.kIzoDiv > 0 ? inp.kIzoDiv : 6500;
   r.i2Rec = Math.max(0.15, (2 * r.Vt * (r.lvTpl || 0)) / kIzoDiv);
   r.i1layRec = Math.max(0.15, (2 * r.Vt * (r.hvTpl || 0)) / kIzoDiv);
 
-  /* ---- BOYLAR: İnşa / Mekanik / Manyetik (kullanıcının belge formülasyonu) ----
+  /* ---- BOYLAR: İnşa / Mekanik / Manyetik ----
    * Folyo:      Mekanik = Manyetik = sarılan yükseklik; İnşa = Mekanik + 2·kenar bandı.
    * Emaye tel:  Mekanik = Manyetik = sarılan yükseklik; İnşa = Mekanik + 2·kenar şeridi.
    * Yassı tel:  silindire açıyla sarıldığı için İnşa = Hw (silindir boyu),
@@ -197,7 +197,7 @@ function computeDesign(inp) {
   r.hIns1 = hIns; r.hMek1 = bh1.mek; r.hMan1 = bh1.man;
 
   /* ---- RADYAL ZİNCİR (dar / geniş yön ayrı takip edilir) ----
-   * Kullanıcının referans tasarım belgesindeki konvansiyon:
+   * Kullanılan konvansiyon:
    *  - Her kalem, o YÖNDEKİ TOPLAM büyümedir (iki tarafın toplamı).
    *  - Çekirdek–AG boşluğu geniş ve dar yönde FARKLI olabilir (örn. 12/6).
    *  - Başlangıç/çıkış baraları düz (geniş) tarafa tek taraflı oturur:
@@ -206,8 +206,8 @@ function computeDesign(inp) {
    *    "ek pay" (lvGenisExtra/hvGenisExtra, örn. geçiş/transpozisyon) binebilir.
    * Yuvarlak modda eski tek-taraf alanları (aCoreLV, gHVLV, lead simetrik)
    * kullanılır; iki yön daima eşit kalır (flat=0) ve eski davranış korunur.
-   * Açık kaynaklarda oval sargı geometrisi için kapalı bir zincir bulunmadığından, bu sıralama referans
-   * belgesindeki yapıya göre kurulmuştur. */
+   * Açık kaynaklarda oval sargı geometrisi için kapalı bir zincir bulunmadığından bu sıralama bir model
+   * kabulüdür. */
   const isOval = coreShape === "oval";
   const gapG = isOval ? Math.max(0, inp.gapCoreLvGenis || 0) : 2 * aCoreLV;
   const gapD = isOval ? Math.max(0, inp.gapCoreLvDar || 0) : 2 * aCoreLV;
@@ -229,8 +229,8 @@ function computeDesign(inp) {
   // alanlarla girilir (varsayılan 0 = yok, geriye dönük uyumu bozmaz).
   const kalip = Math.max(0, (isOval ? inp.kalipSilindir : inp.kalipEkstraRound) || 0);
 
-  // Radyal kalınlıklar elle de girilebilir (0 = iletkenlerden hesapla) — referans
-  // tasarım belgesindeki radyal yapıyı birebir kurmak için. Elle girilen değer
+  // Radyal kalınlıklar elle de girilebilir (0 = iletkenlerden hesapla) — bilinen
+  // bir radyal yapıyı birebir kurmak için. Elle girilen değer
   // yalnızca geometriyi (çaplar, reaktans, sarım uzunlukları) etkiler; iletken
   // kesiti/direnç yine iletken ölçülerinden hesaplanır.
   r.W2r = inp.lvRadyal > 0 ? inp.lvRadyal : lvB.radial;
@@ -257,7 +257,7 @@ function computeDesign(inp) {
   r.ovalityLV = r.DlvO > 0 ? (r.DlvO + r.flatLvO) / r.DlvO : 1;
   r.ovalityHV = r.DhvO > 0 ? (r.DhvO + r.flatHvO) / r.DhvO : 1;
 
-  // Radyal yapı tablosu (içten dışa) — üretim föylerindeki satır düzeniyle
+  // Radyal yapı tablosu (içten dışa)
   const rr = [];
   rr.push({ label: tr("Çekirdek Çapı"), addG: null, addD: null, dar: d, gen: d + flatLen, note: null });
   rr.push({ label: tr("Çekirdek–AG Boşluğu"), addG: gapG, addD: gapD, dar: darGap, gen: genGap,
@@ -354,7 +354,7 @@ function computeDesign(inp) {
   const LLmin = Math.max(r.hIns2, r.hIns1) + (takoz > 0 ? takoz : cy);
   r.LLmin = LLmin;
   r.LL = inp.LLoverride > 0 ? inp.LLoverride : LLmin;
-  /* ---- NÜVE PENCERE BOYUTLARI (karşıdan görünüm, üretim çizimi terminolojisi) ----
+  /* ---- NÜVE PENCERE BOYUTLARI (karşıdan görünüm) ----
    * Karşıdan bakışta bacak/boyunduruk genişliği = ana kademe genişliği (Wmax);
    * oval "geniş taraf" (toplam paket kalınlığı) sayfa düzlemine dik uzanır.
    * Geniş taraf bacak ekseni boyunca dizilmişse karşıdan görünen bacak

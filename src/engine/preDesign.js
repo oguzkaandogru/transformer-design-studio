@@ -9,7 +9,7 @@ import { computeDesign } from "./computeDesign.js";
  * kesit → volt/turn (ilk) → AG sipir → gerçek B → YG sipir → akım yoğunluğu →
  * iletken kesiti) sadece İsterler sekmesinden başlayarak DETERMİNİSTİK olarak
  * (arama değil, doğrudan iteratif hesap) türetir.
- * Bseed/JsAl/JsCu SERT SINIR DEĞİL — kullanıcının netleştirdiği gibi sadece
+ * Bseed/JsAl/JsCu SERT SINIR DEĞİL — sadece
  * başlangıç varsayımı/tercihidir; hesap sonunda gerçek B, Bmax gibi asıl
  * garanti/kısıtlarla computeDesign içindeki r.viol üzerinden ayrıca kontrol
  * edilir — burada hiçbir ihlal bayrağı üretilmez, sadece makul bir başlangıç
@@ -82,7 +82,7 @@ function suggestPreDesign(inp) {
   }
 
   // Kenar bandı — gerilime kaba orantılı bir başlangıç önerisi. Sabit bir üs (ör. karekök)
-  // yerine, kullanıcının verdiği İKİ referans noktasından (AG 400V→10mm, YG 33000V→35mm)
+  // yerine, İKİ referans noktasından (AG 400V→10mm, YG 33000V→35mm)
   // türetilen bir kuvvet-yasası üssü kullanılıyor: kenar = ref * (U/Uref)^p, p = ln(3.5)/ln(82.5) ≈ 0.284.
   // Bu, iki uç noktayı tam tutturuyor ve aradaki gerilimlerde (ör. 15.8kV) karekökten çok
   // daha ölçülü bir değer veriyor (önceki karekök formülü 15.8kV'ta ~63mm gibi gerçekçi olmayan

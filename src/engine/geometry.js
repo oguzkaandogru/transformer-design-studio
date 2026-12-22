@@ -13,13 +13,12 @@ import { STEP_FACTORS, mround } from "./materials.js";
 function coreSection(d, nSteps, ksf, flatLen = 0, opts = {}) {
   const { t = 0, stepLap = false, customWidths = null, stepLapN = 5, stepLapSheets = 1 } = opts;
   // "Kitap" (book) kalınlığı = step-lap kademesi × sac dizimi × lam. kalınlığı.
-  // Kullanıcının üretim tablosundaki "Paket Sayısı" ile doğrulandı: 320mm
-  // kademede yığın kalınlığı / kitap kalınlığı oranı kadar kitap dizilir.
+  // Bir kademede yığın kalınlığı / kitap kalınlığı oranı kadar kitap dizilir.
   const bookT = stepLap ? Math.max(stepLapN, 1) * Math.max(stepLapSheets, 1) * t : t;
   let widths;
   if (customWidths && customWidths.length) {
-    // Üretimde gerçekten kullanılan (kalıp/bıçak setine göre yuvarlanmış) kademe
-    // genişlikleri — formülden değil, doğrudan kullanıcının belgesinden.
+    // Elle girilen (ör. kalıp/bıçak setine göre yuvarlanmış) kademe genişlikleri;
+    // formül kullanılmaz.
     widths = [...new Set(customWidths.map((w) => Math.round(w)))].filter((w) => w > 0 && w <= d).sort((a, b) => b - a);
   } else {
     const f = STEP_FACTORS[nSteps] || STEP_FACTORS[11];
